@@ -136,16 +136,23 @@ export interface ScouterSheet {
   d300: number; // calculatedHexaDamage_300
   kaling: number; // calculatedHexaDamage_kaling
   normal380: number; // calculatedDamage_380 (every HEXA core at 30)
+  cdSec: number; // its skill cooldown reduction (s): MapleScouter's rates count the cooldown bonus, as its score does (v4.6.2)
   rates: Readonly<Record<string, number>>;
 }
 // What a boss's difficulty rate is multiplied by for our rate on a sheet to be MapleScouter's (the rate grows
-// with it: there's no Ascent bonus). A party-only boss MapleScouter counts on the solo scale (its rate the
-// party rate over the solo divisor: Extreme Kalos and Extreme First Adversary since v.272) is corrected on that
-// scale: whichever of the two needs the smaller change. null: MapleScouter has no rate for it.
-export function scouterCorrection(b: BossFigure, s: ScouterSheet, spline300: Spline, spline380: Spline): number | null {
+// with it: there's no Ascent bonus). MapleScouter's damage figures go to the curve as the app's own do (clearInputs:
+// curveDamage, the cooldown bonus with them; v4.6.2: its rates count it, and until then the figures were fitted
+// without it, so every rate the app gave was ~1% high). A party-only boss MapleScouter counts on the solo scale
+// (its rate the party rate over the solo divisor: Extreme Kalos and Extreme First Adversary since v.272) is
+// corrected on that scale: whichever of the two needs the smaller change. null: MapleScouter has no rate for it.
+export function scouterCorrection(b: BossFigure, s: ScouterSheet, job: StatsJob, refs: CooldownRefs): number | null {
   const theirs = s.rates[`${b.name} ${b.difficulty}`];
   if (theirs === undefined) return null;
-  const x: ClearInputs = { d380: s.d380, d300: s.d300, kaling: s.kaling, mayrin: MAYRIN_MIX.hexa * s.d380 + MAYRIN_MIX.normal * s.normal380, sacredBoost: 1, maxed: new Set(), genesisPass: null, ascent: 0, spline300, spline380 };
+  const d380 = curveDamage(job, refs, s.d380, s.cdSec, job.spline380)!;
+  const d300 = curveDamage(job, refs, s.d300, s.cdSec, job.spline300)!;
+  // (Kaling's and the Normal figure on the 380% one's scale, as clearInputs puts them)
+  const k = d380 / s.d380;
+  const x: ClearInputs = { d380, d300, kaling: s.kaling * k, mayrin: MAYRIN_MIX.hexa * d380 + MAYRIN_MIX.normal * s.normal380 * k, sacredBoost: 1, maxed: new Set(), genesisPass: null, ascent: 0, spline300: job.spline300!, spline380: job.spline380! };
   const party = theirs / bossClear(b, s.level, s.arcane, s.sacred, x).rate;
   if (b.cut !== null) return party;
   const solo = party * soloDivisor(b.partyLimit);

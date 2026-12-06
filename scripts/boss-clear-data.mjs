@@ -17,8 +17,9 @@
 //     and no Genesis Pass buff. Each boss's difficulty rate is corrected so that our calculation, given
 //     MapleScouter's own damage figures, gives MapleScouter's rate (calc/bossClear.ts scouterCorrection),
 //     averaged over the sheets: for every boss, rates from at least two classes, which must agree within 3%.
+//     (v4.6.2: MapleScouter's damage goes to the curve with our cooldown bonus, as the app's does: its rates count it.)
 //     (Not Challenger mode's: it raises MapleScouter's rates ~1.2%.) Answers saved from Claude's sessions in the
-//     owner's browser (.jsonl, one per line: { core: { cls, d380, d300, kaling, nd380 }, date, level, arcane,
+//     owner's browser (.jsonl, one per line: { core: { cls, d380, d300, kaling, nd380 }, date, level, arcane, cdSec,
 //     sacred, ascent, genesisPass, sacredBonus, challengers, rates: [[boss, difficulty, rate]…] }) count the same
 //     way; one missing what it had on is reported. `--leave-out <class,…>`: classes whose rates disagree with
 //     the others (e.g. from a curve not measured yet), named in the file's source.
@@ -29,7 +30,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { scouterCorrection } from "../server/src/calc/bossClear.ts";
-import { statsJob } from "../server/src/gameFigures/stats.ts";
+import { cooldownRefs, statsJob } from "../server/src/gameFigures/stats.ts";
 import jobFigures from "../server/src/gameFigures/stats-jobs.json" with { type: "json" };
 
 const OUT = path.resolve(import.meta.dirname, "../server/src/gameFigures/boss-clear.json");
@@ -148,14 +149,14 @@ for (const { file, e } of entries) {
   const rates = Object.fromEntries(d.bossCuts.filter((c) => korean[c.boss]).map((c) => [`${korean[c.boss]} ${c.difficulty}`, c.clearRate]));
   // (the same calculation recorded twice counts once)
   if (sheets.some((x) => x.job === job && x.d380 === d.calculatedHexaDamage_380 && x.level === Number(u.stat.level))) continue;
-  sheets.push({ job, level: Number(u.stat.level), arcane: Number(u.stat.arcaneForce), sacred: Number(u.stat.authenticForce), d380: d.calculatedHexaDamage_380, d300: d.calculatedHexaDamage_300, kaling: d.calculatedHexaDamage_kaling, normal380: d.calculatedDamage_380, rates });
+  sheets.push({ job, level: Number(u.stat.level), arcane: Number(u.stat.arcaneForce), sacred: Number(u.stat.authenticForce), cdSec: Number(u.stat.coolTimeReduce) || 0, d380: d.calculatedHexaDamage_380, d300: d.calculatedHexaDamage_300, kaling: d.calculatedHexaDamage_kaling, normal380: d.calculatedDamage_380, rates });
 }
 for (const file of saved)
   for (const line of readFileSync(file, "utf8").trim().split("\n")) {
     const a = JSON.parse(line);
     // (every answer says what it had on: one that doesn't can't be told apart, so it's reported, not guessed)
-    if (typeof a.ascent !== "number" || typeof a.genesisPass !== "boolean" || typeof a.sacredBonus !== "boolean" || typeof a.challengers !== "boolean" || !a.date) {
-      problems.push(`${file}: an answer without its ascent, genesisPass, sacredBonus, challengers or date: ${line.slice(0, 80)}…`);
+    if (typeof a.ascent !== "number" || typeof a.genesisPass !== "boolean" || typeof a.sacredBonus !== "boolean" || typeof a.challengers !== "boolean" || typeof a.cdSec !== "number" || !a.date) {
+      problems.push(`${file}: an answer without its ascent, genesisPass, sacredBonus, challengers, cdSec or date: ${line.slice(0, 80)}…`);
       continue;
     }
     if (a.ascent !== 0 || a.genesisPass || a.sacredBonus || a.challengers) continue;
@@ -166,7 +167,7 @@ for (const file of saved)
     }
     if (sheets.some((x) => x.job === job && x.d380 === a.core.d380 && x.level === a.level)) continue;
     const rates = Object.fromEntries(a.rates.filter(([boss]) => korean[boss]).map(([boss, difficulty, rate]) => [`${korean[boss]} ${difficulty}`, rate]));
-    sheets.push({ job, date: a.date, level: a.level, arcane: a.arcane, sacred: a.sacred, d380: a.core.d380, d300: a.core.d300, kaling: a.core.kaling, normal380: a.core.nd380, rates });
+    sheets.push({ job, date: a.date, level: a.level, arcane: a.arcane, sacred: a.sacred, cdSec: a.cdSec, d380: a.core.d380, d300: a.core.d300, kaling: a.core.kaling, normal380: a.core.nd380, rates });
   }
 const counted = sheets.filter((s) => !leftOut.includes(s.job));
 if (leftOut.length) console.log(`Left out (--leave-out): ${leftOut.map((j) => `${j} (${sheets.filter((s) => s.job === j).length} sheets)`).join(", ")}`);
@@ -178,7 +179,7 @@ for (const b of bosses) {
     problems.push(`${b.name} ${b.difficulty}: MapleScouter's rate from ${new Set(rated.map((s) => s.job)).size} class(es); capture its results for at least two (with no Ascent core, Genesis Pass, Sacred symbol bonus or Challenger mode)`);
     continue;
   }
-  const each = rated.map((s) => scouterCorrection(b, s, statsJob(s.job).spline300, statsJob(s.job).spline380));
+  const each = rated.map((s) => scouterCorrection(b, s, statsJob(s.job), cooldownRefs()));
   if (!each.every((c) => c > 0 && Number.isFinite(c))) {
     problems.push(`${b.name} ${b.difficulty}: a correction that isn't a positive number (${each.join(", ")})`);
     continue;

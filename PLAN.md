@@ -234,10 +234,13 @@ A major version, in smaller steps, after HEXA (v3: its levels are needed) (the o
 
 ### v4.6.0: our damage, recalibrated against MapleScouter (Ren, Lethe, Night Walker) — done
 2026-11-19 (the owner). How it works: DESIGN.md "Stats" (the formula, the measured classes, where the figures come from) and "HEXA" (Lethe). Research, the six sessions and their answers: `tempdata/v45/RESEARCH.md` (2026-11-19 entries), `tempdata/v46/` (the probes: `probe.ts`, `probe-answers.jsonl`; the fixture maker `make-fixture.ts`). Left for later from it:
-- **The other classes:** the shared fixes only; theirs in later versions, with their curve sessions: a sheet, buff duration 0, Angelic Buster's link 0, **Illium's link 0 and 1** (MapleScouter counts it by class; mapledoro's until then, the owner), Restraint 5, a check sheet.
+- **The other classes:** the shared fixes only; theirs in later versions, with their curve sessions: a sheet, buff duration 0, Angelic Buster's link 0, **Illium's link 0 and 1** (MapleScouter counts it by class; mapledoro's until then, the owner), Restraint 5, a check sheet; **its curve at 380% and 300% and its Ascent/Kaling share** (Night Walker's boss rates are +0.8% from those, v4.6.2).
 - **Watch mapledoro's repo:** if it re-measures classes after 2026-11-17, `stats-data.mjs` picks them up.
 - **Mutation testing's crash (2026-11-19):** a test worker segfaulted in Stryker's first test run, with two workers both times and once with one (plain test runs never: three clean in a row); one worker got through on a retry. Find out why (the SQLite driver under Stryker's coverage? Node 25.6?) before the next version's run.
 - **Left open (2026-11-19):** Lethe's HEXA cores' own shares (her figures are scaled per level to MapleScouter's calculation, every core at one level; two mixed-level sheets are ±0.16%): measuring each core would take ~12 cores × a few levels. Ren's weakest v4.5.0 curve sheet (+0.12%). Lethe's sheet with Mastery 2 at 2: MapleScouter's calculation ignores that level, though its own HEXA order counts it. (Night Walker's check sheet: settled, its Illium link.)
+
+### v4.6.2: the boss clear rates, as MapleScouter's — done
+2026-11-19 (the owner). How it works: DESIGN.md "Boss clears" (Figures). The 3 calculations: `tempdata/v46/cooldown-rates.jsonl`, `tempdata/v45/RESEARCH.md`. Left for later: Night Walker's +0.8% (its 300% curve and Ascent/Kaling share: with its class measurements).
 
 ### For later (the owner, 2026-11-19): a Curve view on the Stats page
 A fourth view after Efficiency showing the class's score curve (damage → score), maybe with the character's own point on it. Only after every class's figures and curves are measured (the owner): plan it then. Questions for then: what it shows (380% and 300%, the measured points against the curve, where the character sits), and whether it says which parts are measured.

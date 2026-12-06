@@ -7,7 +7,7 @@ import figures from "../gameFigures/boss-clear.json";
 import jobFigures from "../gameFigures/stats-jobs.json";
 import { cooldownRefs, mapledoroJob, statLinks, statsJob } from "../gameFigures/stats";
 import { bossClear, clearInputs, type ScouterSheet, scouterCorrection, scoreNeeded } from "./bossClear";
-import { splineAt } from "./stats";
+import { curveDamage, splineAt } from "./stats";
 
 // Every tag's threshold: a rate this close to one can round to either side (the reference works from the
 // rounded score, we from the unrounded damage: 0.035% apart at most).
@@ -166,8 +166,16 @@ describe("the figures against MapleScouter's own rates (v4.4.0)", () => {
   const sheet = scouter.sheet as ScouterSheet;
   const job = statsJob(sheet.job)!;
   it("given MapleScouter's damage figures for a captured sheet, every boss's rate is MapleScouter's (within 1.5%: two classes' corrections averaged)", () => {
-    for (const b of bossFigures()) expect(Math.abs(scouterCorrection(b, sheet, job.spline300!, job.spline380!)! - 1), `${b.difficulty} ${b.name}`).toBeLessThan(0.015);
+    for (const b of bossFigures()) expect(Math.abs(scouterCorrection(b, sheet, job, cooldownRefs())! - 1), `${b.difficulty} ${b.name}`).toBeLessThan(0.015);
     expect(Object.keys(sheet.rates)).toHaveLength(bossFigures().length);
+  });
+  it("the rates the app gives for that sheet (its damage to the curve with the cooldown bonus, as clearInputs does) are MapleScouter's: within 0.3% on the median (v4.6.2: ~1% high until then)", () => {
+    const d380 = curveDamage(job, cooldownRefs(), sheet.d380, sheet.cdSec, job.spline380)!;
+    const k = d380 / sheet.d380;
+    const x = { d380, d300: curveDamage(job, cooldownRefs(), sheet.d300, sheet.cdSec, job.spline300)!, kaling: sheet.kaling * k, mayrin: 0.95 * d380 + 0.05 * sheet.normal380 * k, sacredBoost: 1, maxed: new Set<string>(), genesisPass: null, ascent: 0, spline300: job.spline300!, spline380: job.spline380! };
+    const offs = bossFigures().filter((b) => sheet.rates[`${b.name} ${b.difficulty}`]! > 0.05).map((b) => bossClear(b, sheet.level, sheet.arcane, sheet.sacred, x).rate / sheet.rates[`${b.name} ${b.difficulty}`]! - 1);
+    expect(offs.length).toBeGreaterThan(20);
+    expect(Math.abs([...offs].sort((a, b) => a - b)[Math.floor(offs.length / 2)]!)).toBeLessThan(0.003);
   });
   it("Champion Black Mage is Hard's rate × 0.75 in the figures (MapleScouter's own, since v.272)", () => {
     const rate = (d: string) => bossFigures().find((b) => b.name === "blackMage" && b.difficulty === d)!.easyRate;
@@ -178,9 +186,12 @@ describe("the figures against MapleScouter's own rates (v4.4.0)", () => {
 describe("scouterCorrection", () => {
   const sheet = scouter.sheet as ScouterSheet;
   const job = statsJob(sheet.job)!;
-  const x = { d380: sheet.d380, d300: sheet.d300, kaling: sheet.kaling, mayrin: 0.95 * sheet.d380 + 0.05 * sheet.normal380, sacredBoost: 1, maxed: new Set<string>(), genesisPass: null, ascent: 0, spline300: job.spline300!, spline380: job.spline380! };
+  // (MapleScouter's damage as the app puts it to the curve: × its cooldown bonus, 1 s on this sheet)
+  const d380 = curveDamage(job, cooldownRefs(), sheet.d380, sheet.cdSec, job.spline380)!;
+  const k = d380 / sheet.d380;
+  const x = { d380, d300: curveDamage(job, cooldownRefs(), sheet.d300, sheet.cdSec, job.spline300)!, kaling: sheet.kaling * k, mayrin: 0.95 * d380 + 0.05 * sheet.normal380 * k, sacredBoost: 1, maxed: new Set<string>(), genesisPass: null, ascent: 0, spline300: job.spline300!, spline380: job.spline380! };
   const ours = (b: BossFigure) => bossClear(b, sheet.level, sheet.arcane, sheet.sacred, x).rate;
-  const at = (b: BossFigure, rate: number) => scouterCorrection(b, { ...sheet, rates: { [`${b.name} ${b.difficulty}`]: rate } }, job.spline300!, job.spline380!);
+  const at = (b: BossFigure, rate: number) => scouterCorrection(b, { ...sheet, rates: { [`${b.name} ${b.difficulty}`]: rate } }, job, cooldownRefs());
   const seren = bossFigures().find((b) => b.name === "seren" && b.difficulty === "Hard")!;
   const kalos = bossFigures().find((b) => b.name === "kalos" && b.difficulty === "Extreme")!; // (party-only, 6)
   it("what the difficulty rate is multiplied by for our rate to be MapleScouter's (Mayrin with her own figure)", () => {
@@ -196,7 +207,12 @@ describe("scouterCorrection", () => {
     // a boss with a solo mode: never
     expect(at(seren, (ours(seren) / divisor) * 1.03)).toBeCloseTo(1.03 / divisor, 9);
   });
+  it("MapleScouter's damage goes to the curve with the cooldown bonus, as the app's does (v4.6.2: its rates count it): with none, a higher correction", () => {
+    const none = scouterCorrection(seren, { ...sheet, cdSec: 0, rates: { [`${seren.name} ${seren.difficulty}`]: ours(seren) } }, job, cooldownRefs())!;
+    expect(at(seren, ours(seren))).toBeCloseTo(1, 9);
+    expect(none).toBeGreaterThan(1.005);
+  });
   it("a boss MapleScouter has no rate for: none", () => {
-    expect(scouterCorrection(seren, { ...sheet, rates: {} }, job.spline300!, job.spline380!)).toBeNull();
+    expect(scouterCorrection(seren, { ...sheet, rates: {} }, job, cooldownRefs())).toBeNull();
   });
 });

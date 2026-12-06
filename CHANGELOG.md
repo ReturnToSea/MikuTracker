@@ -2,6 +2,11 @@
 
 Every version gets an entry here, the same `version` in every `package.json`, and an annotated tag `vX.Y.Z`.
 
+## v4.6.2: the boss clear rates, as MapleScouter's (2026-11-19)
+
+- **Our boss clear rates were ~1% too high** (Ren +1.1–1.2%, Lethe +1.07% median against MapleScouter's): the boss figures were fitted from MapleScouter's raw damage, but the app adds our cooldown bonus before turning damage into a score (+0.70% at 1 s), so every rate came out high by it. Three calculations confirmed MapleScouter's rates count cooldown too (Ren's base at 0 / 1 / 2 s: the same damage, the score and every rate with it). Now the fitting adds the bonus as the app does, and the boss figures are rebuilt from the same answers (every boss's ×0.990): **Ren within ~0.25%, Lethe ~0.1%, end-game sheets ~0.4%.** A test holds the app's own rates for a captured sheet to MapleScouter's (it was 1.07% off).
+- **Night Walker is still +0.8%:** its 300% curve and Ascent share aren't measured yet (its 300% bosses are all +0.79%; the Ascent-affected 380% ones −2 to −6%). For its class measurements (PLAN.md).
+
 ## v4.6.1: the boss list in MapleScouter's order (2026-11-19)
 
 - **The boss clears are in MapleScouter's own order again** (the owner noticed Normal Mayrin after Normal Will): the order came from mapledoro's copy of MapleScouter's boss table, which had Mayrin added at its end (now Hard Mayrin after Normal Adversary, Normal Mayrin after Champion Black Mage, as MapleScouter) and a few bosses a place or two off (Normal Bardrix before Hard Kaling, and so on). The boss script now takes the order from MapleScouter's newest answer (every answer lists every boss) and reports a boss its list doesn't have. Only the order changed: every boss's figures, the corrections and the HP are as before. A test holds the list to MapleScouter's (its answer of 2026-11-18).
