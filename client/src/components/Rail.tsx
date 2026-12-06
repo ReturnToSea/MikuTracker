@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router";
-import { BossIcon, ChecklistIcon, FamiliarIcon, GearIcon, HexaIcon, StatsIcon, HomeIcon, SymbolIcon, TableIcon, ThemesIcon } from "./icons";
+import { BossIcon, PitchedIcon, ChecklistIcon, FamiliarIcon, GearIcon, HexaIcon, StatsIcon, HomeIcon, SymbolIcon, TableIcon, ThemesIcon } from "./icons";
 
 export interface Tab {
   path: string;
@@ -14,6 +14,7 @@ export const TOP_TABS: Tab[] = [
   // Stryker disable next-line StringLiteral: the rail sits outside the page routes, so an empty link also means the root
   { path: "/", label: "Home", icon: <HomeIcon /> },
   { path: "/bosses", label: "Bosses", icon: <BossIcon /> },
+  { path: "/pitched", label: "Pitched", icon: <PitchedIcon /> },
   { path: "/checklist", label: "Checklist", icon: <ChecklistIcon /> },
   { path: "/symbols", label: "Symbols", icon: <SymbolIcon /> },
   { path: "/hexa", label: "HEXA", icon: <HexaIcon /> },

@@ -22,6 +22,15 @@ export const BossIcon = () => (
   </svg>
 );
 
+// A cut gem: the Pitched page (v5.0.0).
+export const PitchedIcon = () => (
+  <svg {...common}>
+    <path d="M6 4h12l4 6-10 11L2 10z" />
+    <path d="M2 10h20" />
+    <path d="M9 4l3 17 3-17" />
+  </svg>
+);
+
 export const ChecklistIcon = () => (
   <svg {...common}>
     <rect x="5" y="4" width="14" height="17" rx="2" />

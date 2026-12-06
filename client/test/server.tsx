@@ -109,6 +109,7 @@ export const BASE_ROUTES = {
   "GET /characters/:id/progress": NO_PROGRESS,
   "GET /bosses": EMPTY_BOSSES,
   "GET /checklist": EMPTY_CHECKLIST,
+  "GET /pitched": { patch: "v.272", columns: [], characters: [], counts: {} },
   "GET /symbols": { patch: "v.271", symbols: [], characters: [] },
   "GET /gear": { generated: "2026-10-23", slots: [], items: [], jobs: {}, characters: [] },
 };

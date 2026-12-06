@@ -46,13 +46,13 @@ try {
 
   // ---------- the rail and pages ----------
   await go("/");
-  for (const [label, where, heading] of [["EXP table", "/exp-table", "EXP table (GMS)"], ["Themes", "/themes", "Themes"], ["Gear", "/gear", null], ["Bosses", "/bosses", null], ["Checklist", "/checklist", null], ["Symbols", "/symbols", null], ["Home", "/", null]]) {
+  for (const [label, where, heading] of [["EXP table", "/exp-table", "EXP table (GMS)"], ["Themes", "/themes", "Themes"], ["Gear", "/gear", null], ["Bosses", "/bosses", null], ["Pitched", "/pitched", null], ["Checklist", "/checklist", null], ["Symbols", "/symbols", null], ["Home", "/", null]]) {
     await page.locator(".rail a", { hasText: label }).first().click();
     await page.waitForFunction((l) => document.querySelector(".rail a.active")?.textContent?.includes(l), label, { timeout: 3000 }).catch(() => {});
     const url = new URL(page.url()).pathname;
     check("Rail", `"${label}" opens ${where} and is highlighted`, url === where && (await text(".rail a.active"))?.includes(label) && (!heading || (await text("h1.page-title")) === heading), url);
   }
-  check("Rail", "no TBD tab left: after Bosses, Checklist and Symbols come HEXA (v3.0.0), Familiars (v3.2.0), Stats (v4.0.0) and Gear", (await page.locator(".rail a", { hasText: "TBD" }).count()) === 0 && (await page.locator(".rail a").nth(3).innerText()).includes("Symbols") && (await page.locator(".rail a").nth(4).innerText()).includes("HEXA") && (await page.locator(".rail a").nth(5).innerText()).includes("Familiars") && (await page.locator(".rail a").nth(6).innerText()).includes("Stats") && (await page.locator(".rail a").nth(7).innerText()).includes("Gear"));
+  check("Rail", "no TBD tab left: after Bosses come Pitched (v5.0.0), Checklist, Symbols, HEXA (v3.0.0), Familiars (v3.2.0), Stats (v4.0.0) and Gear", (await page.locator(".rail a", { hasText: "TBD" }).count()) === 0 && (await page.locator(".rail a").nth(2).innerText()).includes("Pitched") && (await page.locator(".rail a").nth(3).innerText()).includes("Checklist") && (await page.locator(".rail a").nth(4).innerText()).includes("Symbols") && (await page.locator(".rail a").nth(5).innerText()).includes("HEXA") && (await page.locator(".rail a").nth(6).innerText()).includes("Familiars") && (await page.locator(".rail a").nth(7).innerText()).includes("Stats") && (await page.locator(".rail a").nth(8).innerText()).includes("Gear"));
   for (let n = 1; n <= 4; n++) {
     await go(`/tbd/${n}`);
     check("TBD", `/tbd/${n} shows the placeholder`, (await text(".notice")) === "A feature still to be decided.");
@@ -377,6 +377,184 @@ try {
   ]) {
     const r = await api(method, where, body);
     check("API", `${what}: ${status}`, r.status === status, `${r.status} ${JSON.stringify(r.json)}`);
+  }
+
+  // ---------- the Pitched page (v5.0.0) ----------
+  // Kronos: MikuBeam (a Kanna) and LeekSpin (a Bishop), both Magicians: the Blue Spellbook and
+  // Mitra's Rage: Magician. This copy started empty, so its migration started no owner's drop log: it
+  // starts when the first character was added (the review's fix), so the Bosses checks' Hard Black Mage
+  // tick above counts (its period was moved into the past there, the day it was made wasn't).
+  const bossWeekOf = (d) => { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() - 4 + 7) % 7)); return x; };
+  const weekText = (start) => {
+    const end = new Date(start.getTime() + 6 * 864e5);
+    const m = (d) => d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
+    return start.getUTCMonth() === end.getUTCMonth() ? `${m(start)} ${start.getUTCDate()} – ${end.getUTCDate()}` : `${m(start)} ${start.getUTCDate()} – ${m(end)} ${end.getUTCDate()}`;
+  };
+  const thisWeek = bossWeekOf(new Date());
+  const weekIso = thisWeek.toISOString().slice(0, 10);
+  const leek = await api("GET", "/characters?world=45").then((r) => r.json.characters.find((c) => c.name === "LeekSpin"));
+  const pBox = (who, item) => page.getByRole("button", { name: `${who}: ${item}`, exact: true });
+  await go("/pitched");
+  check("Rail", '"Pitched" opens /pitched, after Bosses, and is highlighted', (await page.locator(".rail a").nth(2).innerText()).includes("Pitched") && (await text(".rail a.active"))?.includes("Pitched"));
+  await page.locator("table.pitched-grid").waitFor();
+  const gridRows = await page.locator("table.pitched-grid tbody th").allInnerTexts();
+  check("Pitched", "the grid: Kronos's characters in tab order", gridRows.map((r) => r.split("\n")[0]).join(",") === "MikuBeam,LeekSpin", gridRows.join(" | "));
+  const groups = await page.locator(".pitched-bosses th span").allInnerTexts();
+  check("Pitched", "10 items under their bosses in game order (Lotus over two)", groups.join(",") === "Lotus,Damien,Lucid,Will,Gloom,Verus Hilla,Darknell,Chosen Seren,Black Mage" && (await page.locator(".pitched-bosses th").nth(1).getAttribute("colspan")) === "2" && (await page.locator(".pitched-col").count()) === 10, groups.join(","));
+  check("Pitched", "each column's difficulties and cost (Total Control: Extreme, 480 Crystals; Genesis Badge 390)", /Total Control\s*Extreme\s*480 Crystals/.test(await page.locator(".pitched-col").nth(1).innerText()) && /390 Crystals/.test(await page.locator(".pitched-col").nth(9).innerText()));
+  check("Pitched", "each character's own version: a Kanna's Mitra's Rage is the Magician one, its Spellbook the Blue", (await pBox("MikuBeam", "Mitra's Rage: Magician").count()) === 1 && (await pBox("MikuBeam", "Cursed Blue Spellbook").count()) === 1);
+  check("Pitched", "nothing ticked yet: 0/10 and 0 of 2", (await page.locator(".pitched-box.has").count()) === 0 && /0\/10/.test(await page.locator("table.pitched-grid tbody tr").first().innerText()) && (await page.locator("table.pitched-grid tfoot td").first().innerText()) === "0 of 2");
+  await pBox("MikuBeam", "Dreamy Belt").click();
+  await pBox("LeekSpin", "Dreamy Belt").click();
+  await settle();
+  await go("/pitched");
+  check("Pitched", "an empty box ticks at once and stays ticked after reloading (1/10, 2 of 2)", (await pBox("MikuBeam", "Dreamy Belt").getAttribute("aria-pressed")) === "true" && /1\/10/.test(await page.locator("table.pitched-grid tbody tr").first().innerText()) && (await page.locator("table.pitched-grid tfoot td").nth(3).innerText()) === "2 of 2");
+  check("Pitched", "a tick with nothing set yet is orange with a ~", (await pBox("MikuBeam", "Dreamy Belt").innerText()) === "~" && /partial/.test((await pBox("MikuBeam", "Dreamy Belt").getAttribute("class")) ?? "") && (await page.evaluate(() => getComputedStyle(document.querySelector(".pitched-box.partial")).backgroundColor)) === (await page.evaluate(() => { const d = document.createElement("div"); d.style.color = "var(--warning)"; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })));
+  await pBox("MikuBeam", "Dreamy Belt").click();
+  const pDetails = page.getByRole("dialog", { name: "Dreamy Belt: details" });
+  check("Pitched", "a ticked box opens its details: today's date, how not said", (await pDetails.getByLabel("Got it on").inputValue()) === new Date().toISOString().slice(0, 10) && (await pDetails.getByLabel("How").inputValue()) === "");
+  await pDetails.getByLabel("How").selectOption("drop");
+  check("Pitched", "a boss drop asks which boss: only Hard Lucid drops it; it says it's logged too", (await pDetails.getByLabel("Which boss").locator("option").allInnerTexts()).join() === "Hard Lucid" && /Also logged as that week's drop/.test(await pDetails.innerText()));
+  check("Pitched", "a Challenger box isn't offered off Challenger", (await pDetails.getByLabel("How").locator("option").allInnerTexts()).join() === "Not said,Boss drop,Crafted (Whisper Crystals),Mystic Frontier box");
+  await pDetails.getByLabel("Got it on").fill("2026-09-01");
+  await shot("50-pitched-details");
+  await pDetails.getByRole("button", { name: "Save" }).click();
+  await pDetails.waitFor({ state: "detached" });
+  await settle();
+  check("Pitched", "saved details: green with a ✓, and the hover says when and how", (await pBox("MikuBeam", "Dreamy Belt").innerText()) === "✓" && /\bhas\b/.test((await pBox("MikuBeam", "Dreamy Belt").getAttribute("class")) ?? "") && /got Tue, Sep 1 · Boss drop \(Hard Lucid\)/.test((await pBox("MikuBeam", "Dreamy Belt").getAttribute("title")) ?? ""));
+  // (the browser's own confirm must never show: any would be noted here)
+  let browserAsked = null;
+  const noBrowserAsk = (d) => ((browserAsked = d.message()), d.dismiss());
+  page.on("dialog", noBrowserAsk);
+  await pBox("MikuBeam", "Dreamy Belt").click();
+  await pDetails.getByRole("button", { name: "Untick" }).click();
+  const pAsk = page.getByRole("alertdialog", { name: "Remove Dreamy Belt?" });
+  check("Pitched", "unticking details you set asks first, in the page (not the browser's pop-up)", (await pAsk.count()) === 1 && /MikuBeam's tick and the details you set/.test(await pAsk.innerText()));
+  await shot("50b-pitched-untick-ask");
+  await pAsk.getByRole("button", { name: "Cancel" }).click();
+  await settle();
+  check("Pitched", "Cancel keeps it (the details box stays open)", (await pBox("MikuBeam", "Dreamy Belt").getAttribute("aria-pressed")) === "true" && (await pDetails.count()) === 1);
+  await page.keyboard.press("Escape");
+  await pBox("LeekSpin", "Dreamy Belt").click();
+  await page.getByRole("dialog", { name: "Dreamy Belt: details" }).getByRole("button", { name: "Untick" }).click();
+  await settle();
+  check("Pitched", "a plain tick unticks at once, without asking", (await page.getByRole("alertdialog").count()) === 0 && (await pBox("LeekSpin", "Dreamy Belt").getAttribute("aria-pressed")) === "false");
+  page.off("dialog", noBrowserAsk);
+  check("Pitched", "no browser pop-up was ever shown", browserAsked === null, browserAsked);
+  const cry = page.getByRole("spinbutton", { name: "MikuBeam's Pitched Whisper Crystals" });
+  await cry.fill("130");
+  await cry.press("Enter");
+  await settle();
+  await go("/pitched");
+  check("Pitched", "the crystals box saves (130 after reloading)", (await page.getByRole("spinbutton", { name: "MikuBeam's Pitched Whisper Crystals" }).inputValue()) === "130");
+  await shot("51-pitched-grid");
+
+  // the log: Bosses ticks of a pitched boss, from the log's start on (it starts with this first read)
+  await page.getByRole("button", { name: "Log", exact: true }).click();
+  await page.getByRole("heading", { name: "MikuBeam's pitched drops" }).waitFor();
+  const weekRow = (label) => page.getByRole("listitem", { name: label, exact: true });
+  check("Pitched", "the log: one character at a time; one line, this week; the log started with the first character, so the Bosses checks' Hard Black Mage tick counts (Easy Lucid, no pitched drops, doesn't)", (await page.getByRole("tab").allInnerTexts()).map((t) => t.split("\n")[0]).join() === "MikuBeam,LeekSpin" && (await weekRow(weekText(thisWeek)).count()) === 1 && /1 clear\b/.test(await weekRow(weekText(thisWeek)).innerText()) && /Hard Black Mage\s*1 clear/.test(await page.getByRole("complementary", { name: "Totals" }).innerText()), await weekRow(weekText(thisWeek)).innerText());
+  const plan = [{ boss: "lotus", difficulty: "Extreme", partySize: 1 }, { boss: "chosen_seren", difficulty: "Hard", partySize: 1 }, { boss: "lucid", difficulty: "Normal", partySize: 1 }];
+  check("Pitched", "(setup) plan Extreme Lotus, Hard Seren and Normal Lucid for MikuBeam", (await api("PUT", `/bosses/${miku.id}/plan`, { plan })).status === 204);
+  await go("/bosses");
+  await card("MikuBeam").getByRole("checkbox", { name: "Lotus cleared" }).click();
+  await card("MikuBeam").getByRole("checkbox", { name: "Lucid cleared" }).click();
+  await settle();
+  await go("/pitched");
+  await page.getByRole("button", { name: "Log", exact: true }).click();
+  await page.getByRole("heading", { name: "MikuBeam's pitched drops" }).waitFor();
+  check("Pitched", "a Bosses tick of Extreme Lotus shows as this week's clear; Normal Lucid (no pitched drops) doesn't", /2 clears/.test(await weekRow(weekText(thisWeek)).innerText()) && /Extreme Lotus\s*1 clear/.test(await page.getByRole("complementary", { name: "Totals" }).innerText()), await weekRow(weekText(thisWeek)).innerText());
+  await weekRow(weekText(thisWeek)).getByRole("button", { name: "+ Drop" }).click();
+  const dropMenu = await page.getByRole("menuitem").allInnerTexts();
+  check("Pitched", "+ Drop offers what the week's clears drop, in game order: Berserked and Total Control (Extreme Lotus), Genesis Badge (Hard Black Mage)", dropMenu.map((o) => o.split("\n")[0]).join() === "Berserked,Total Control,Genesis Badge", dropMenu.join(" | "));
+  await page.getByRole("menuitem", { name: /Total Control/ }).click();
+  const askTick = page.getByRole("dialog", { name: "Tick Total Control in the grid?" });
+  await askTick.waitFor();
+  await shot("52-pitched-ask");
+  await askTick.getByRole("button", { name: "Tick it too" }).click();
+  await settle();
+  check("Pitched", "the drop shows by name on its week, and in the totals", /Total Control/.test(await weekRow(weekText(thisWeek)).innerText()) && /Extreme Lotus\s*1 clear\s*Total Control/.test(await page.getByRole("complementary", { name: "Totals" }).innerText()));
+  await page.getByRole("button", { name: "Add a clear…" }).click();
+  const addBox = page.getByRole("dialog", { name: "Add a clear" });
+  await addBox.getByLabel("Boss").selectOption({ label: "Extreme Lotus" });
+  await addBox.getByRole("button", { name: "Add", exact: true }).click();
+  check("Pitched", "adding a clear the Bosses page already has is refused, saying why", /Lotus is already cleared that week \(once a week\)/.test(await addBox.getByRole("alert").innerText()));
+  await addBox.getByLabel("Boss").selectOption({ label: "Hard Chosen Seren" });
+  await addBox.getByRole("button", { name: "Add", exact: true }).click();
+  await addBox.waitFor({ state: "detached" });
+  await settle();
+  check("Pitched", "an added clear counts: 3 clears", /3 clears/.test(await weekRow(weekText(thisWeek)).innerText()));
+  await weekRow(weekText(thisWeek)).getByRole("button", { name: "3 clears" }).click();
+  const clearList = await page.getByRole("list", { name: `Clears of ${weekText(thisWeek)}` }).innerText();
+  check("Pitched", "the clear count lists the week's clears: the Bosses page's, and the added one with its ×", /Extreme Lotus[\s\S]*Bosses page/.test(clearList) && /Hard Chosen Seren[\s\S]*day not given · added here/.test(clearList) && (await page.getByRole("button", { name: "Remove the Hard Chosen Seren clear" }).count()) === 1, clearList);
+  await shot("53-pitched-log");
+  await page.getByRole("button", { name: "Remove the Hard Chosen Seren clear" }).click();
+  await settle();
+  check("Pitched", "× removes the added clear (no drop on it: no question)", /2 clears/.test(await weekRow(weekText(thisWeek)).innerText()));
+  await page.getByRole("button", { name: "Grid", exact: true }).click();
+  check("Pitched", "Tick it too ticked Total Control in the grid, as a drop: green with a ✓ (the drop says how and which boss)", (await pBox("MikuBeam", "Total Control").getAttribute("aria-pressed")) === "true" && (await pBox("MikuBeam", "Total Control").innerText()) === "✓" && /Boss drop \(Extreme Lotus\)/.test((await pBox("MikuBeam", "Total Control").getAttribute("title")) ?? ""));
+  // the Bosses page untick: the log never changes it, and its drop stays
+  await go("/bosses");
+  await card("MikuBeam").getByRole("checkbox", { name: "Lotus cleared" }).click();
+  await settle();
+  await go("/pitched");
+  await page.getByRole("button", { name: "Log", exact: true }).click();
+  await page.getByRole("heading", { name: "MikuBeam's pitched drops" }).waitFor();
+  check("Pitched", "unticking Lotus on the Bosses page: its drop stays, the clear goes", /Total Control/.test(await weekRow(weekText(thisWeek)).innerText()) && /1 clear\b/.test(await weekRow(weekText(thisWeek)).innerText()));
+  // two weeks go by (the log's start moved back): a line per week, newest first
+  const pDb = new Database(path.join(qa.dir, "miku.db"));
+  pDb.prepare("UPDATE PitchedLog SET startedAt = ?").run(new Date(thisWeek.getTime() - 14 * 864e5 + 3_600_000).toISOString().replace("Z", "+00:00"));
+  pDb.close();
+  await go("/pitched");
+  await page.getByRole("button", { name: "Log", exact: true }).click();
+  await page.getByRole("heading", { name: "MikuBeam's pitched drops" }).waitFor();
+  const lines = await page.getByRole("list", { name: "Weeks" }).getByRole("listitem").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+  const expectWeeks = [0, 7, 14].map((back) => weekText(new Date(thisWeek.getTime() - back * 864e5)));
+  check("Pitched", "a line per week since the log started, newest first", lines.join(" | ") === expectWeeks.join(" | "), lines.join(" | "));
+  await page.getByRole("tab", { name: /LeekSpin/ }).click();
+  await page.getByRole("heading", { name: "LeekSpin's pitched drops" }).waitFor();
+  check("Pitched", "another character's log: its own (nothing)", /No pitched clears yet/.test(await page.getByRole("complementary", { name: "Totals" }).innerText()));
+  // a boss drop saved in the grid is logged too, with its clear (the owner, 2026-12-05)
+  await page.getByRole("button", { name: "Grid", exact: true }).click();
+  await pBox("LeekSpin", "Dreamy Belt").click();
+  await settle();
+  await pBox("LeekSpin", "Dreamy Belt").click();
+  await page.getByRole("dialog", { name: "Dreamy Belt: details" }).getByLabel("How").selectOption("drop");
+  await page.getByRole("dialog", { name: "Dreamy Belt: details" }).getByRole("button", { name: "Save" }).click();
+  await settle();
+  await page.getByRole("button", { name: "Log", exact: true }).click();
+  await page.getByRole("tab", { name: /LeekSpin/ }).click();
+  await page.getByRole("heading", { name: "LeekSpin's pitched drops" }).waitFor();
+  check("Pitched", "a boss drop saved in the grid shows in the log: its week's drop, with the clear added", /Dreamy Belt/.test(await weekRow(weekText(thisWeek)).innerText()) && /1 clear\b/.test(await weekRow(weekText(thisWeek)).innerText()), await weekRow(weekText(thisWeek)).innerText());
+  await page.getByRole("button", { name: "Grid", exact: true }).click();
+  await pBox("LeekSpin", "Dreamy Belt").click();
+  await page.getByRole("dialog", { name: "Dreamy Belt: details" }).getByRole("button", { name: "Untick" }).click();
+  await page.getByRole("alertdialog", { name: "Remove Dreamy Belt?" }).getByRole("button", { name: "Remove" }).click();
+  await settle();
+  await page.getByRole("button", { name: "Log", exact: true }).click();
+  await page.getByRole("tab", { name: /LeekSpin/ }).click();
+  await page.getByRole("heading", { name: "LeekSpin's pitched drops" }).waitFor();
+  check("Pitched", "unticking it in the grid takes the drop and its added clear back out of the log", /0 clears/.test(await weekRow(weekText(thisWeek)).innerText()) && !/Dreamy Belt/.test(await weekRow(weekText(thisWeek)).innerText()));
+  await page.getByRole("button", { name: "Hyperion" }).click();
+  await settle();
+  check("Pitched", "the world switch shows Hyperion's characters", (await page.getByRole("tab").allInnerTexts()).map((t) => t.split("\n")[0]).join() === "NewHere,SakuraRin");
+  await page.getByRole("button", { name: "Kronos" }).click();
+  await settle();
+  check("Pitched", "(setup) put MikuBeam's boss plan back as the Bosses checks left it", (await api("PUT", `/bosses/${miku.id}/plan`, { plan: [] })).status === 204);
+  for (const [what, method, where, body, status] of [
+    ["pitched: bad world", "GET", "/pitched?world=3", undefined, 400],
+    ["tick: unknown item", "PUT", `/pitched/${miku.id}/items/black_heart`, {}, 404],
+    ["tick: a boss that doesn't drop it", "PUT", `/pitched/${miku.id}/items/total_control`, { how: "drop", boss: "lotus", difficulty: "Hard" }, 400],
+    ["tick: a Challenger box off Challenger", "PUT", `/pitched/${miku.id}/items/berserked`, { how: "challengerBox" }, 400],
+    ["tick: someone else's character", "PUT", "/pitched/99999/items/berserked", {}, 404],
+    ["crystals: negative", "PUT", `/pitched/${miku.id}/crystals`, { count: -1 }, 400],
+    ["drop: no clear that week", "POST", `/pitched/${leek.id}/drops`, { week: weekIso, boss: "lucid", item: "dreamy_belt", tick: false }, 409],
+    ["drop: not a boss week", "POST", `/pitched/${leek.id}/drops`, { week: new Date(thisWeek.getTime() + 864e5).toISOString().slice(0, 10), boss: "lucid", item: "dreamy_belt", tick: false }, 400],
+    ["clear: a difficulty with no pitched drops", "POST", `/pitched/${leek.id}/clears`, { week: weekIso, boss: "lotus", difficulty: "Normal", day: null }, 400],
+    ["clear: removing one that isn't there", "DELETE", `/pitched/${leek.id}/clears/${weekIso}/lucid`, undefined, 404],
+  ]) {
+    const res = await api(method, where, body);
+    check("API", `${what}: ${status}`, res.status === status, `${res.status} ${JSON.stringify(res.json)}`);
   }
 
   // ---------- the Checklist tab (v1.3.0) ----------
@@ -1287,6 +1465,12 @@ try {
   await page.locator('section[aria-label="EXP"] [aria-label="Days shown"] button', { hasText: "30 days" }).click();
   await settle(300);
   await shot("04a-pochacco-level");
+  await go("/pitched");
+  await page.locator("table.pitched-grid").waitFor();
+  await shot("54-pitched-grid-pochacco");
+  await page.getByRole("button", { name: "Log", exact: true }).click();
+  await page.getByRole("heading", { name: "MikuBeam's pitched drops" }).waitFor();
+  await shot("55-pitched-log-pochacco");
   await go("/themes");
   await page.locator(".theme-card", { hasText: "Ren" }).click();
   await settle(1200);
@@ -1385,6 +1569,8 @@ try {
   check("Layout", "the Upgrades page at 900 px wide: no sideways scrolling", (await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0);
   await go("/checklist");
   check("Layout", "the Checklist tab at 900 px wide: no sideways scrolling", (await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0);
+  await go("/pitched");
+  check("Layout", "the Pitched tab at 900 px wide: no sideways page scrolling (the grid scrolls on its own)", (await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0);
   await go("/bosses");
   check("Layout", "the Bosses tab at 900 px wide: no sideways page scrolling (the cards scroll on their own)", (await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0);
 

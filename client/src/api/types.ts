@@ -24,3 +24,5 @@ export type { HexaBoard, HexaCharacter, HexaNodeView, HexaOrderStep, HexaStatVie
 export type ThemeArt = Record<ThemeId, string | null>;
 export type { BadgeView, FamiliarBoard } from "../../../server/src/services/familiars";
 export type { StatsBoard } from "../../../server/src/services/stats";
+export type { PitchedColumn, PitchedGrid, PitchedLogView, PitchedOwned, PitchedRow, PitchedVersionView } from "../../../server/src/services/pitched";
+export type { PitchedWeek, WeekClear } from "../../../server/src/calc/pitched";

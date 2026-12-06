@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { Rail } from "./components/Rail";
 import { ThemeEffect } from "./components/ThemeEffect";
 import { BossesPage } from "./pages/BossesPage";
+import { PitchedPage } from "./pages/PitchedPage";
 import { ChecklistPage } from "./pages/ChecklistPage";
 import { ExpTablePage } from "./pages/ExpTablePage";
 import { FamiliarsPage } from "./pages/FamiliarsPage";
@@ -27,6 +28,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/bosses" element={<BossesPage />} />
+            <Route path="/pitched" element={<PitchedPage />} />
             <Route path="/checklist" element={<ChecklistPage />} />
             <Route path="/symbols" element={<SymbolsPage />} />
             <Route path="/hexa" element={<HexaPage />} />

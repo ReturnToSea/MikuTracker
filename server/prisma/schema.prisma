@@ -15,46 +15,50 @@ datasource db {
 
 // One row per owner: what the app remembers between visits.
 model Settings {
-  ownerId   String   @id
-  theme     String   @default("ren") // "ren" | "pochacco"
-  worldId   Int      @default(45) // the world shown on Home: 45 Kronos, 70 Hyperion, 900 Challenger
-  blackFlamePrice Int @default(3000000) // meso per Black Flame, for the Flames page's costs (v2.1.0)
-  mvp             String @default("none") // the MVP tier, for its Star Force discount (v2.2.0): none | silver | gold | diamond
-  updatedAt DateTime @updatedAt
+  ownerId         String   @id
+  theme           String   @default("ren") // "ren" | "pochacco"
+  worldId         Int      @default(45) // the world shown on Home: 45 Kronos, 70 Hyperion, 900 Challenger
+  blackFlamePrice Int      @default(3000000) // meso per Black Flame, for the Flames page's costs (v2.1.0)
+  mvp             String   @default("none") // the MVP tier, for its Star Force discount (v2.2.0): none | silver | gold | diamond
+  updatedAt       DateTime @updatedAt
 }
 
 // A character being tracked, with its latest looked-up details. One per name per world per owner.
 model Character {
-  id          Int        @id @default(autoincrement())
-  ownerId     String
-  worldId     Int // 45 Kronos, 70 Hyperion, 900 Challenger (added by hand)
-  name        String // as Nexon spells it
-  nameKey     String // the name in lowercase, for spotting duplicates
-  job         String
-  level       Int
-  exp         BigInt // EXP into the current level
-  worldRank   Int
-  overallRank Int? // among all NA worlds; null if Nexon didn't list it
-  legionLevel Int? // null: not the account's listed Legion character
-  raidPower   BigInt?
-  sortOrder   Int // position in the character tabs (0 first)
-  addedAt      DateTime   @default(now())
-  checkedAt    DateTime // last successful lookup
-  missingSince DateTime? // when it stopped being found in the rankings (renamed, or dropped out); null while found
-  avatarUrl    String? // Nexon's address of its current look, so the picture is only downloaded again when it changes
-  snapshots   Snapshot[]
-  avatars     Avatar[]
-  selection   Selection?
-  bossPlans   BossPlan[]
-  bossClears  BossClear[]
-  checklistPlans ChecklistPlan[]
-  checklistTicks ChecklistTick[]
-  symbols        SymbolState[]
-  gear           GearSlot[]
-  hexa           HexaPlan?
-  familiars      FamiliarPlan?
-  stats          StatSheet?
-  statValues     StatValues?
+  id              Int              @id @default(autoincrement())
+  ownerId         String
+  worldId         Int // 45 Kronos, 70 Hyperion, 900 Challenger (added by hand)
+  name            String // as Nexon spells it
+  nameKey         String // the name in lowercase, for spotting duplicates
+  job             String
+  level           Int
+  exp             BigInt // EXP into the current level
+  worldRank       Int
+  overallRank     Int? // among all NA worlds; null if Nexon didn't list it
+  legionLevel     Int? // null: not the account's listed Legion character
+  raidPower       BigInt?
+  sortOrder       Int // position in the character tabs (0 first)
+  addedAt         DateTime         @default(now())
+  checkedAt       DateTime // last successful lookup
+  missingSince    DateTime? // when it stopped being found in the rankings (renamed, or dropped out); null while found
+  avatarUrl       String? // Nexon's address of its current look, so the picture is only downloaded again when it changes
+  snapshots       Snapshot[]
+  avatars         Avatar[]
+  selection       Selection?
+  bossPlans       BossPlan[]
+  bossClears      BossClear[]
+  checklistPlans  ChecklistPlan[]
+  checklistTicks  ChecklistTick[]
+  symbols         SymbolState[]
+  gear            GearSlot[]
+  hexa            HexaPlan?
+  familiars       FamiliarPlan?
+  stats           StatSheet?
+  statValues      StatValues?
+  pitchedItems    PitchedItem[]
+  pitchedCrystals PitchedCrystals?
+  pitchedClears   PitchedClear[]
+  pitchedDrops    PitchedDrop[]
 
   @@unique([ownerId, worldId, nameKey])
   @@index([ownerId, worldId, sortOrder])
@@ -247,18 +251,18 @@ model StatValues {
   critDmg     Float? // 1% critical damage
   ied300      Float? // 1% ignore defense against 300% boss defense
   ied380      Float? // 1% ignore defense against 380% boss defense
-  bossDef     Int     @default(380) // which of the two applies: 300 or 380
+  bossDef     Int       @default(380) // which of the two applies: 300 or 380
   // % final damage at 2 to 6 s of skill cooldown in all (v2.4.1), and the seconds a hat must keep (0: none)
   cd2         Float?
   cd3         Float?
   cd4         Float?
   cd5         Float?
   cd6         Float?
-  cdMin       Int     @default(0)
+  cdMin       Int       @default(0)
   mainFlat    Float? // 1 main stat that % doesn't multiply (v3.1.0: HEXA Stat)
   // v4.1.0: typed before the values were worked out (a character with a Stats page then): they give way to
   // the worked-out ones wherever the Stats page works them out, and count otherwise. Saving clears it.
-  typedBefore Boolean @default(false)
+  typedBefore Boolean   @default(false)
 }
 
 // A character's HEXA page (v3.0.0), as typed: `data` is the JSON of @miku/shared's HexaInput (each
@@ -286,4 +290,69 @@ model StatSheet {
   characterId Int       @id
   character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
   data        String
+}
+
+// ── v5.0.0: the Pitched page ───────────────────────────────────────────────────────────────────
+
+// When the drop log started, per owner: only Bosses-page ticks made from then on count as its clears
+// (the owner: not earlier ones, even in the same week). Its migration starts it for the owners
+// already there, at the moment it runs (when v5.0.0 is installed); a new owner's starts the first
+// time the log is read.
+model PitchedLog {
+  ownerId   String   @id
+  startedAt DateTime
+}
+
+// A Pitched Boss item a character has (the grid's tick), with the UTC day it was got and, if said,
+// how ("drop" | "crafted" | "mysticFrontier" | "challengerBox") and for a drop which boss and
+// difficulty. `byHand`: the details were set by hand (unticking then asks first).
+model PitchedItem {
+  id          Int       @id @default(autoincrement())
+  characterId Int
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  item        String // gameFigures/pitched.ts's id
+  day         String // "2026-12-05"
+  how         String?
+  boss        String?
+  difficulty  String?
+  byHand      Boolean   @default(false)
+
+  @@unique([characterId, item])
+}
+
+// A character's Pitched Whisper Crystals, as typed.
+model PitchedCrystals {
+  characterId Int       @id
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  count       Int
+}
+
+// A clear added in the drop log (not ticked on the Bosses page): one per boss a week, as the game
+// allows. `week` is the boss week's first day (a Thursday); `day` the UTC day, if known.
+model PitchedClear {
+  id          Int       @id @default(autoincrement())
+  characterId Int
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  week        String
+  boss        String
+  difficulty  String
+  day         String?
+  fromGrid    Boolean   @default(false) // added for a boss drop saved in the grid: goes when that does (unless drops were logged on it)
+
+  @@unique([characterId, week, boss])
+}
+
+// A pitched item a boss dropped for a character in a week. Keyed by the week and boss, not by a
+// Bosses-page tick, so unticking there doesn't remove it.
+model PitchedDrop {
+  id          Int       @id @default(autoincrement())
+  characterId Int
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  week        String
+  boss        String
+  difficulty  String
+  item        String
+  fromGrid    Boolean   @default(false) // logged by a boss drop saved in the grid: follows it (unticked or changed there)
+
+  @@unique([characterId, week, boss, item])
 }

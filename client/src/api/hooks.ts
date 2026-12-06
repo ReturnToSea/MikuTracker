@@ -1,11 +1,11 @@
-import { type AddCharacterInput, type BossPlanInput, countedValues, type CustomTaskInput, type FamiliarInput, type StatsInput, type GearDetailsInput, type GearInput, type HexaInput, type SettingsInput, type StatsTryInput, type StatValuesTyped, type SymbolInput } from "@miku/shared";
+import { type AddCharacterInput, type BossPlanInput, type PitchedClearInput, type PitchedDropInput, type PitchedItemInput, countedValues, type CustomTaskInput, type FamiliarInput, type StatsInput, type GearDetailsInput, type GearInput, type HexaInput, type SettingsInput, type StatsTryInput, type StatValuesTyped, type SymbolInput } from "@miku/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { withTick } from "../lib/bosses";
 import { customNumber, withTaskDone } from "../lib/checklist";
 import { detailsAfter, withGear } from "../lib/gear";
 import { api } from "./client";
-import type { BossBoard, CharacterList, ChecklistBoard, DetailOptions, FamiliarBoard, StatsBoard, FlameGraph, FlamesBoard, GearBoard, HexaBoard, HexaTabs, PotentialBoard, PotentialGraph, StarForceBoard, UpgradesBoard, StarForceDetail, SymbolsBoard, CharacterView, ExpTableView, ProgressView, RefreshStatus, SearchResult, SettingsView, ThemeArt } from "./types";
+import type { PitchedGrid, PitchedLogView, BossBoard, CharacterList, ChecklistBoard, DetailOptions, FamiliarBoard, StatsBoard, FlameGraph, FlamesBoard, GearBoard, HexaBoard, HexaTabs, PotentialBoard, PotentialGraph, StarForceBoard, UpgradesBoard, StarForceDetail, SymbolsBoard, CharacterView, ExpTableView, ProgressView, RefreshStatus, SearchResult, SettingsView, ThemeArt } from "./types";
 
 export const keys = {
   settings: ["settings"],
@@ -31,6 +31,8 @@ export const keys = {
   familiars: (id: number) => ["familiars", id],
   stats: (id: number) => ["stats", id],
   statsTry: (id: number, sheet: string) => ["stats-try", id, sheet],
+  pitched: (world: number) => ["pitched", "grid", world],
+  pitchedLog: (id: number) => ["pitched", "log", id],
 } as const;
 // What a character's stat values are worked out from (v4.1.0): its Stats page and HEXA levels; a change
 // there changes the gear pages' numbers.
@@ -57,6 +59,7 @@ export function useRefreshStatus() {
       void qc.invalidateQueries({ queryKey: ["progress"] });
       void qc.invalidateQueries({ queryKey: ["bosses"] });
       void qc.invalidateQueries({ queryKey: ["checklist"] });
+      void qc.invalidateQueries({ queryKey: ["pitched"] });
       void qc.invalidateQueries({ queryKey: ["symbols"] });
       void qc.invalidateQueries({ queryKey: ["gear"] });
       // (the Stats page's score and the HEXA page's "Needs Lv." follow the level)
@@ -124,7 +127,8 @@ export const useBossBoard = (world: number) => useQuery({ queryKey: keys.bosses(
 
 function useBossChange<I>(world: number, send: (input: I) => Promise<void>) {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: send, onSuccess: () => qc.invalidateQueries({ queryKey: keys.bosses(world) }) });
+  // (the Pitched page's log reads the Bosses page's ticks: a plan change can remove this week's)
+  return useMutation({ mutationFn: send, onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: keys.bosses(world) }), qc.invalidateQueries({ queryKey: ["pitched"] })]) });
 }
 
 export const useSaveBossPlan = (world: number) =>
@@ -142,7 +146,7 @@ export function useSetBossCleared(world: number) {
       await qc.cancelQueries({ queryKey: keys.bosses(world) }); // a load already on its way would undo it
       qc.setQueryData<BossBoard>(keys.bosses(world), (b) => b && withTick(b, id, boss, cleared));
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.bosses(world) }),
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: keys.bosses(world) }), qc.invalidateQueries({ queryKey: ["pitched"] })]),
   });
 }
 
@@ -348,3 +352,26 @@ export const useStatsTry = (id: number | undefined, t: StatsTryInput | null) =>
     placeholderData: (previous, query) => (query?.queryKey[1] === id ? previous : undefined),
     refetchOnWindowFocus: false,
   });
+
+// ── v5.0.0: the Pitched page ──
+// The grid of a world, and a character's drop log. Every change loads both again (a drop can tick the
+// grid; a tick shows in the log's "has it").
+export const usePitchedGrid = (world: number) => useQuery({ queryKey: keys.pitched(world), queryFn: () => api<PitchedGrid>(`/pitched?world=${world}`) });
+export const usePitchedLog = (id: number | null) =>
+  useQuery({ queryKey: keys.pitchedLog(id ?? 0), queryFn: () => api<PitchedLogView>(`/pitched/${id}/log`), enabled: id !== null });
+
+function usePitchedChange<I>(send: (input: I) => Promise<void>) {
+  const qc = useQueryClient();
+  // one at a time, in the order they were made (a quick untick can't overtake its tick)
+  return useMutation({ scope: { id: "pitched" }, mutationFn: send, onSettled: () => qc.invalidateQueries({ queryKey: ["pitched"] }) });
+}
+export const useSetPitchedItem = () =>
+  usePitchedChange(({ id, item, details }: { id: number; item: string; details: PitchedItemInput }) => api<void>(`/pitched/${id}/items/${item}`, { method: "PUT", body: details }));
+export const useUntickPitched = () => usePitchedChange(({ id, item }: { id: number; item: string }) => api<void>(`/pitched/${id}/items/${item}`, { method: "DELETE" }));
+export const useSetPitchedCrystals = () => usePitchedChange(({ id, count }: { id: number; count: number }) => api<void>(`/pitched/${id}/crystals`, { method: "PUT", body: { count } }));
+export const useAddPitchedDrop = () => usePitchedChange(({ id, drop }: { id: number; drop: PitchedDropInput }) => api<void>(`/pitched/${id}/drops`, { method: "POST", body: drop }));
+export const useRemovePitchedDrop = () =>
+  usePitchedChange(({ id, week, boss, item }: { id: number; week: string; boss: string; item: string }) => api<void>(`/pitched/${id}/drops/${week}/${boss}/${item}`, { method: "DELETE" }));
+export const useAddPitchedClear = () => usePitchedChange(({ id, clear }: { id: number; clear: PitchedClearInput }) => api<void>(`/pitched/${id}/clears`, { method: "POST", body: clear }));
+export const useRemovePitchedClear = () =>
+  usePitchedChange(({ id, week, boss }: { id: number; week: string; boss: string }) => api<void>(`/pitched/${id}/clears/${week}/${boss}`, { method: "DELETE" }));

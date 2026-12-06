@@ -939,3 +939,64 @@ select { font: inherit; color: var(--text); padding: 4px 6px; border: var(--bord
 .bc-gaps .warn, .bc-gaps th.warn { color: var(--warning); }
 .bc-eff .stp-num.text-input { width: 70px; }
 .text-input.count.typed { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ── v5.0.0: the Pitched page ── */
+.pitched-grid { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.pitched-grid th, .pitched-grid td { padding: 6px 4px; text-align: center; border-bottom: var(--border-width) solid var(--border); }
+.pitched-grid thead th { vertical-align: bottom; font-weight: 500; }
+.pitched-grid tfoot td, .pitched-grid tfoot th { border-bottom: 0; }
+.pitched-grid .pitched-who { text-align: left; padding-left: 0; white-space: nowrap; font-weight: 400; }
+.pitched-bosses th { padding-bottom: 0; border-bottom: 0; font-size: 11px; color: var(--text-muted); }
+.pitched-bosses th span { display: block; margin: 0 6px; padding-bottom: 2px; border-bottom: 2px solid var(--line); }
+.pitched-col { display: grid; justify-items: center; gap: 1px; min-width: 74px; }
+.pitched-col .nm { max-width: 86px; font-size: 11.5px; line-height: 1.15; color: var(--text); }
+.pitched-col .bs { font-size: 10.5px; color: var(--text-muted); }
+.pitched-cost { font-size: 10.5px; color: var(--line); white-space: nowrap; }
+.pitched-who-in { display: flex; align-items: center; gap: 10px; }
+.pitched-who-in b { display: block; }
+.pitched-who-in small { color: var(--text-muted); }
+.pitched-box { position: relative; width: 24px; height: 24px; padding: 0; border: var(--border-width) solid var(--border); border-radius: var(--radius); background: var(--surface-2); color: var(--on-accent); font-weight: 700; line-height: 1; cursor: pointer; }
+.pitched-box:hover { border-color: var(--accent); }
+.pitched-box.has { border-color: var(--good); background: var(--good); }
+.pitched-box.partial { border-color: var(--warning); background: var(--warning); font-size: 16px; }
+.pitched-count { font-weight: 600; white-space: nowrap; }
+.pitched-count small { font-weight: 400; color: var(--text-muted); }
+.pitched-cry { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.pitched-cry input { width: 72px; text-align: right; }
+
+.page:has(.pitched-page) { max-width: 1440px; }
+.pitched-pop { position: fixed; z-index: 40; display: grid; gap: 10px; width: 290px; padding: 14px; text-align: left; font-size: 13px; border: var(--border-width) solid var(--border); border-radius: var(--radius); background: linear-gradient(var(--surface-2), var(--surface-2)), var(--bg); box-shadow: var(--shadow); }
+.pitched-pop h3 { display: flex; align-items: center; gap: 8px; font-size: 1em; }
+.pitched-field { display: grid; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.pitched-field .text-input { color: var(--text); font-size: 13px; }
+.pitched-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pitched-row.end { justify-content: flex-end; }
+.pitched-danger { margin-right: auto; padding: 0; border: 0; background: none; color: var(--danger); }
+.pitched-dialog { display: grid; gap: 12px; width: min(420px, 100%); padding: 18px 20px; border: var(--border-width) solid var(--border); border-radius: var(--radius); background: linear-gradient(var(--surface-2), var(--surface-2)), var(--bg); box-shadow: var(--shadow); }
+
+.pitched-log { display: grid; grid-template-columns: 1fr 340px; gap: 16px; align-items: start; }
+.pitched-log > .block { margin-bottom: 0; }
+@media (max-width: 1000px) { .pitched-log { grid-template-columns: 1fr; } }
+.pitched-weeks { max-height: 460px; overflow-y: auto; border: var(--border-width) solid var(--border); border-radius: var(--radius); }
+.pitched-week { display: grid; grid-template-columns: 150px 1fr auto 70px; gap: 12px; align-items: center; padding: 7px 12px; font-size: 13.5px; border-bottom: var(--border-width) solid var(--border); }
+.pitched-week:last-child { border-bottom: 0; }
+.pitched-week .wk { font-weight: 600; white-space: nowrap; }
+.pitched-week .dr { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.pitched-drop { font-weight: 600; color: var(--good); }
+.pitched-drop button { padding: 0 0 0 4px; border: 0; background: none; color: var(--text-muted); }
+.pitched-menu-at { justify-self: end; }
+.pitched-add { padding: 2px 10px; border: 1px dashed var(--border); border-radius: 99px; background: none; color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.pitched-add:hover, .pitched-add[aria-expanded="true"] { border-color: var(--accent); color: var(--text); }
+.pitched-menu { position: fixed; z-index: 40; display: grid; gap: 2px; min-width: 250px; padding: 6px; border: var(--border-width) solid var(--border); border-radius: var(--radius); background: linear-gradient(var(--surface-2), var(--surface-2)), var(--bg); box-shadow: var(--shadow); }
+.pitched-menu > button, .pitched-menu-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 0; border-radius: var(--radius); background: none; color: var(--text); text-align: left; white-space: nowrap; font-size: 13px; }
+.pitched-menu > button:hover { background: var(--accent-soft); }
+.pitched-menu small { margin-left: auto; color: var(--text-muted); }
+.pitched-menu-row button { padding: 0 2px; border: 0; background: none; color: var(--text-muted); }
+.pitched-side h2 { font-size: 1.1em; }
+.pitched-totals { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.pitched-totals td { padding: 4px; border-bottom: var(--border-width) solid var(--border); }
+.pitched-totals td.num { text-align: right; white-space: nowrap; }
+.pitched-clears { padding: 0; border: 0; background: none; color: var(--text-muted); font-size: 0.85em; white-space: nowrap; }
+.pitched-clears:hover:not(:disabled), .pitched-clears[aria-expanded="true"] { color: var(--text); text-decoration: underline; }
+.pitched-weeks + p { margin-top: 10px; }
+.modal-back.pitched-ask { z-index: 60; } /* over the details box it's asked from (40) */

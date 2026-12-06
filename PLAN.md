@@ -257,15 +257,20 @@ Noted 2026-11-05 by the owner; made v4.2.0 the same day (next, before v5.0.0). T
 Decided 2026-11-01 (the owner): not in v3.1.0; probably after the boss clears (v4.1.0 since 2026-11-04).
 - **The SHINE classes' Erda Link:** Erel Light and Sia Astelle have **Erda Link instead of the HEXA Matrix** (the wiki); the HEXA page says so for now. mapledoro's figures do have both classes' cores, so their damage could work the same way. To research first: Erda Link's nodes and costs per level (the wiki lists "SHINE" nodes, two of their four Mastery nodes still "TBA"), whether it has anything like HEXA Stat, and whether MapleScouter's figures for them are Erda Link's.
 
-### v5.0.0: Pitched items and boss drops
-Added 2026-10-27 by the owner, to be discussed before building (moved from v2.5.0 on 2026-10-29: lower priority; v5.1.0 until 2026-11-04, when the bosses moved into v4.1.0: a new area, records of what you own and what dropped):
-- **A pitched items page:** a grid with the characters down the left and every Pitched Boss item across the top; tick which ones each character has.
-- **Sharing that page (a tab or second view): a weekly boss and drop log:** record the bosses each character did that week, and whether each boss dropped something for them that week.
-- **To talk about first:**
-  - whether "has it" can come from the Equipment page for equipped pitched items, while still letting you tick items you own but don't wear;
-  - whether the weekly bosses can come from the boss tracker (v1.2.0), which already records the week's clears, instead of being entered twice;
-  - which drops to record (only the pitched items, or every notable drop), and whether past weeks are kept as history.
-- **Each boss's drops** in the Boss clear view's details (decided 2026-11-04): MapleScouter's lists for 64 difficulties are saved (`tempdata/v41/bossdata/rewards.json`, in Korean: to put into GMS's English; 25 pictures in the owner's capture).
+### v5.0.0: Pitched items and the weekly drop log — done
+2026-12-05 (planned with the owner with the picker and mockups A–G: C's grid, G's log). How it works: DESIGN.md "Pitched". Research: `tempdata/v50/RESEARCH.md` (GMS's drops and costs from Nexon's patch notes, saved in `tempdata/v50/patch-notes/`); mockups `tempdata/v50/mockups/`. Left for later, below: the mutation run (before v6), whether a character can clear the boss for an item it's missing, the newer bosses' drops, each boss's drops on the Stats page.
+
+### Before moving past v5.x.x: a full mutation run (the owner, 2026-12-05)
+v5.0.0's mutation run was delayed by the owner (it would normally come after the review's fixes, and a full one for a major version). **No version after v5.x.x (v6.0.0 or later) starts until a full mutation run (`npm run test:mutate:full`) has been done**, every survivor caught or provably behavior-neutral (marked with its reason), as CLAUDE.md's Testing rules say. It covers v5.0.0's new files (`calc/pitched.ts`, `services/pitched.ts`, `routes/pitched.ts`, `gameFigures/pitched.ts`, the shared rules, `client/src/lib/pitched.ts`, the hooks) and the shared test helper changed in v5.0.0 (`client/test/server.tsx`).
+
+### For later (the owner, 2026-12-05): can a character clear the boss for a pitched item it's missing?
+Not in v5.0.0. On the Pitched page's grid, for an item a character doesn't have, show whether it can clear the boss that drops it, from the Stats page's Boss clear rates (e.g. "Hard Lucid: 340% (Easy)", on hover or as the cell's colour). Which version: to talk about.
+
+### For later (the owner, 2026-12-05): the drop log for the newer bosses
+v5.0.0's weekly drop log covers only the bosses that drop pitched items, and only the 10 pitched items. Later: the stronger bosses too (Kalos, Kaling, First Adversary, Malefic Star, Limbo, Baldrix, Jupiter…), with their drops: Grindstones of Life and Faith, the Brilliant Boss Set (Oath of Death, Original Sin of Pride, Blissful Nightmare, Immortal Legacy, Whisper of the Source), Exceptional Hammers and the like. Which version: to talk about.
+
+### For later (the owner, 2026-12-05): each boss's drops on the Stats page
+Moved out of v5.0.0. Each boss's drops in the Boss clear view's details (decided 2026-11-04). MapleScouter's lists for 64 difficulties are saved (`tempdata/v41/bossdata/rewards.json`), but they're **KMS's, in Korean**: they need checking against GMS's drops (the wiki's boss pages, Nexon's patch notes), not only translating. 25 pictures are in the owner's capture. Which version: to talk about.
 
 ### v5.1.0: Boss and checklist history
 past weeks' cleared bosses and meso, and past days' and weeks' checklist ticks (moved out of v1.2.0 and v1.3.0 on 2026-10-23: not core to them; the ticks are already kept).

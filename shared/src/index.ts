@@ -518,3 +518,47 @@ export const statsTryInput = z.strictObject({
   hexa: z.strictObject(Object.fromEntries(HEXA_NODES.map((n) => [n, z.number().int().min(0).max(HEXA_LEVEL_MAX)])) as Record<HexaNode, z.ZodNumber>),
 });
 export type StatsTryInput = z.infer<typeof statsTryInput>;
+
+// ── v5.0.0: the Pitched page ───────────────────────────────────────────────────────────────────
+// Which items, bosses and difficulties go together is the server's to check (gameFigures/pitched.ts).
+
+// The grid of a world: /api/pitched?world=45
+export const pitchedQuery = z.strictObject({ world: worldId });
+
+// A UTC day, "2026-12-05" (whether it's a real calendar day is checked where it's used).
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: "A day is written YYYY-MM-DD" });
+// A boss week, named by its first day (a Thursday): "2026-12-03".
+const bossWeekName = isoDay;
+const pitchedBoss = z.string().regex(/^[a-z_]{1,40}$/, { message: "Unknown boss" });
+const pitchedItemId = z.string().regex(/^[a-z_]{1,40}$/, { message: "Unknown item" });
+
+// How a character got a pitched item (none: not said): a boss drop, crafted with Pitched Whisper
+// Crystals, from Mystic Frontier's Chaos Pitched Accessory Box, or from a Challenger World box.
+export const PITCHED_HOWS = ["drop", "crafted", "mysticFrontier", "challengerBox"] as const;
+export type PitchedHow = (typeof PITCHED_HOWS)[number];
+
+// Ticking an item in the grid ({}: today, no details) or saving its details: the day it was got,
+// how, and for a drop which boss and difficulty (both, and only for a drop).
+export const pitchedItemInput = z
+  .strictObject({
+    day: isoDay.optional(),
+    how: z.enum(PITCHED_HOWS).nullable().optional(),
+    boss: pitchedBoss.optional(),
+    difficulty: z.enum(DIFFICULTIES).optional(),
+  })
+  .refine((i) => (i.boss === undefined) === (i.difficulty === undefined), { message: "A boss needs its difficulty, and a difficulty its boss" })
+  .refine((i) => i.boss === undefined || i.how === "drop", { message: "Only a boss drop has a boss" });
+export type PitchedItemInput = z.infer<typeof pitchedItemInput>;
+
+// A character's Pitched Whisper Crystals, as typed: up to what the database column holds.
+export const PITCHED_CRYSTALS_MAX = 2_147_483_647;
+export const pitchedCrystalsInput = z.strictObject({ count: z.number().int().min(0).max(PITCHED_CRYSTALS_MAX) });
+
+// Logging a drop on a week's clear of a boss, and whether to tick the item in the grid too.
+export const pitchedDropInput = z.strictObject({ week: bossWeekName, boss: pitchedBoss, item: pitchedItemId, tick: z.boolean() });
+export type PitchedDropInput = z.infer<typeof pitchedDropInput>;
+
+// Adding a clear in the log (one not ticked on the Bosses page): its week, boss and difficulty, and
+// the day if it's known.
+export const pitchedClearInput = z.strictObject({ week: bossWeekName, boss: pitchedBoss, difficulty: z.enum(DIFFICULTIES), day: isoDay.nullable() });
+export type PitchedClearInput = z.infer<typeof pitchedClearInput>;

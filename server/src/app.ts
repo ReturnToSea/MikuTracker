@@ -12,6 +12,7 @@ import { expTableRouter } from "./routes/expTable";
 import { gearRouter } from "./routes/gear";
 import { familiarsRouter } from "./routes/familiars";
 import { hexaRouter } from "./routes/hexa";
+import { pitchedRouter } from "./routes/pitched";
 import { statsRouter } from "./routes/stats";
 import { refreshRouter } from "./routes/refresh";
 import { searchRouter } from "./routes/search";
@@ -59,6 +60,7 @@ export function createApp({ clientDist = CLIENT_DIST, nexon = realNexon, extraRo
   app.use("/api/refresh", refreshRouter);
   app.use("/api/theme-art", themeArtRouter);
   app.use("/api/bosses", bossesRouter);
+  app.use("/api/pitched", pitchedRouter);
   app.use("/api/checklist", checklistRouter);
   app.use("/api/hexa", hexaRouter);
   app.use("/api/familiars", familiarsRouter);
