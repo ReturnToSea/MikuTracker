@@ -2,6 +2,16 @@
 
 Every version gets an entry here, the same `version` in every `package.json`, and an annotated tag `vX.Y.Z`.
 
+## v5.1.0: each boss's drops on the Stats page (2026-12-05)
+
+- **The Boss clear details end with the boss's drops** (planned with the owner; mockups A–E: A, one row of tiles, with corner badges): a picture each in one row (the crystal, the equipment, boxes, materials, Sol Erda Energy), the count in a tile's corner and a dot for personal, the name and the rest on hover; **the crystal's meso solo under the rate** ("Crystal 1.30B solo", the Bosses page's price × 5). Champion and Destiny modes show their base difficulty's drops.
+- **GMS's drops, not Korea's** (the owner): every list from Nexon's GMS patch notes and the GMS wiki (`gameFigures/bossDrops.ts`, as of v.272). They differ a lot from MapleScouter's KMS lists: no Soul Ether, the Vestige of Erion Coupon, GMS's names for the Eternal boxes and fragments (and fewer fragments on Heroic), no Chaos Pitched box as a drop, GMS-only drops (AbsoLab and Arcane Umbra boxes, the Green Jade ring box, the Whisper Crystals, Damaged Black Heart). Left out (the owner): Soul Shards, Hard Cubes, Mayrin's meso pouch. Marked unconfirmed on hover: Malefic Star's Sol Erda Energy, Mayrin's split by difficulty.
+- **The pictures:** MapleScouter's reward pictures from the owner's captures (`scripts/maplescouter-icons.mjs` now copies them too), and the GMS-only items' from the GMS wiki (`npx tsx scripts/drop-icons.ts`, new), by hand, never in git.
+- **Tests:** the lists against the Boss clear figures, the Bosses page's prices and v5.0.0's pitched items; the Stats API's drops, crystal and pictures; the page's tiles, corners and hover; `qa:check` gets the drops (431 checks). Mutation testing: still the full run before v6 (PLAN.md).
+- **From trying it** (the owner, on the QA copy): hovering a drop seemed to do nothing (the browser's own tooltip waits a still second): it now shows **the app's own tooltip at once**, a fact a line, on hover or keyboard focus. The other hover texts (the Pitched grid's boxes, the boss tiles) stay the browser's (the owner).
+- **From the review pass** (10 findings, 6 fixed, each with a test failing on the old code): Champion and Destiny modes name the difficulty whose drops and crystal they're taken to give ("Hard Seren's"), marked as assumed (no GMS source says); Mayrin's drops say "solo boss" (not "each party member"); the pictures are shown at their own size, a bigger one (Sol Erda Energy's) shrunk smoothly instead of pixelated; the tiles can be reached with the keyboard; the server reads a boss's name from its key and the pictures folder only when there are bosses; two comments named the wrong script. Not changed: the details on hover only (the owner's choice: no text beside the pictures), the drops sent with every Stats answer (~35 KB on this Mac), the Guardian Angel Ring's picture (MapleScouter's ring is the Dawn one, another item), and mutation testing (the owner postponed it to one full run before v6).
+- **Planned:** boss and checklist history moves to v5.2.0 (the owner).
+
 ## v5.0.0: Pitched items and the weekly drop log (2026-12-05)
 
 - **A new Pitched tab** (after Bosses), planned with the owner (questions with the picker, mockups A–G: C's grid, G's log):

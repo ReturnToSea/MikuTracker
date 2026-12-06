@@ -230,6 +230,7 @@ A major version, in smaller steps, after HEXA (v3: its levels are needed) (the o
 - **When MapleScouter's version label changes** (its result popup, now "KMS 1.2.383"): one session spot-checking a couple of measured classes; a re-measure planned only if they're over ~0.5% off (the owner). `curve-data.mjs --since` the day it changed.
 - **Bellona** is in MapleScouter's boss list now (Easy, Normal, Hard): for when the owner plans it (after 2026-12-16).
 - **Erel Light** (SHINE: not in the app yet) has its walkthrough answer saved for when it is.
+- **A flaky click-through step** (2026-12-05, v5.1.0): once, `qa:check`'s request for the HEXA page (`GET /api/hexa/:id`, after HEXA Stat II's save) had its connection reset (ECONNRESET); the rerun passed 431/431. Nothing near it had changed. Watch whether it comes back (the server busy working out an order?).
 - **A flaky test:** the Symbols tab's "each symbol's card, the totals, each time to max, the coupons and the forecast" (client/test/symbols.test.tsx) failed once in a full run (2026-11-18), passing on every rerun: find out why (timing under load?).
 
 ### v4.6.0: our damage, recalibrated against MapleScouter (Ren, Lethe, Night Walker) — done
@@ -269,11 +270,11 @@ Not in v5.0.0. On the Pitched page's grid, for an item a character doesn't have,
 ### For later (the owner, 2026-12-05): the drop log for the newer bosses
 v5.0.0's weekly drop log covers only the bosses that drop pitched items, and only the 10 pitched items. Later: the stronger bosses too (Kalos, Kaling, First Adversary, Malefic Star, Limbo, Baldrix, Jupiter…), with their drops: Grindstones of Life and Faith, the Brilliant Boss Set (Oath of Death, Original Sin of Pride, Blissful Nightmare, Immortal Legacy, Whisper of the Source), Exceptional Hammers and the like. Which version: to talk about.
 
-### For later (the owner, 2026-12-05): each boss's drops on the Stats page
-Moved out of v5.0.0. Each boss's drops in the Boss clear view's details (decided 2026-11-04). MapleScouter's lists for 64 difficulties are saved (`tempdata/v41/bossdata/rewards.json`), but they're **KMS's, in Korean**: they need checking against GMS's drops (the wiki's boss pages, Nexon's patch notes), not only translating. 25 pictures are in the owner's capture. Which version: to talk about.
+### v5.1.0: Each boss's drops on the Stats page — done
+2026-12-05 (planned with the owner with the picker and mockups A–E: A, one row of tiles, with corner badges). How it works: DESIGN.md "Boss clears" (Each boss's drops). Research: `tempdata/v51/RESEARCH.md` (GMS's drops per boss, from Nexon's patch notes and the GMS wiki; how they differ from Korea's); mockups `tempdata/v51/mockups/`. **Still to check in game** (marked unconfirmed on hover): Malefic Star's Sol Erda Energy (the GMS wiki's 290 / 600, Korea's 380 / 550); which Mayrin difficulty drops what (Korea's split used); whether ring boxes and Eternal armor boxes are personal on Heroic (shown personal, the owner's call). Drop rates aren't published.
 
-### v5.1.0: Boss and checklist history
-past weeks' cleared bosses and meso, and past days' and weeks' checklist ticks (moved out of v1.2.0 and v1.3.0 on 2026-10-23: not core to them; the ticks are already kept).
+### v5.2.0: Boss and checklist history
+Moved from v5.1.0 by the owner (2026-12-05). Past weeks' cleared bosses and meso, and past days' and weeks' checklist ticks (moved out of v1.2.0 and v1.3.0 on 2026-10-23: not core to them; the ticks are already kept).
 
 ### v6.0.0–v6.1.0: Automatic stats
 Added 2026-11-03 by the owner: a big version **after the boss clears (v4.1.0) and the boss records (v5)**. The stat sheet **worked out from what's entered** instead of typed, so changing items (or anything else the app knows) updates the stats, the score, stat efficiency and the boss clears by itself. The typed stat window (v4) stays as the override and fallback, and as **the check: "worked out vs your stat window"** per character, the gap pointing at what's missing.

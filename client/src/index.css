@@ -1000,3 +1000,24 @@ select { font: inherit; color: var(--text); padding: 4px 6px; border: var(--bord
 .pitched-clears:hover:not(:disabled), .pitched-clears[aria-expanded="true"] { color: var(--text); text-decoration: underline; }
 .pitched-weeks + p { margin-top: 10px; }
 .modal-back.pitched-ask { z-index: 60; } /* over the details box it's asked from (40) */
+
+/* v5.1.0: each boss's drops (the Boss clear details) */
+.bc-drops { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.bc-drop { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: var(--border-width) solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.bc-drop:hover { border-color: var(--accent); }
+/* (the pictures at their own size; a bigger one, Sol Erda Energy's up to 98 px, shrunk smoothly) */
+.bc-drop img { max-width: 36px; max-height: 36px; width: auto; height: auto; }
+.bc-drop:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bc-drop.none { border-style: dashed; }
+.bc-drop.none span { font-weight: 700; color: var(--text-muted); }
+.bc-drop-count { position: absolute; right: 2px; bottom: 0; font-size: 10px; font-weight: 700; color: var(--text); text-shadow: 0 0 2px var(--bg), 0 0 2px var(--bg), 0 0 2px var(--bg); }
+.bc-drop-pers { position: absolute; top: 3px; left: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--rank-rare); box-shadow: 0 0 0 1px var(--bg); }
+.bc-drop-legend { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 8px; }
+.bc-drop-legend .bc-drop-pers { position: static; display: inline-block; margin-right: 4px; vertical-align: middle; }
+/* the drop's tooltip, at once on hover or keyboard focus (the browser's title tooltip waited a second) */
+.bc-drop[data-tip]:hover::after, .bc-drop[data-tip]:focus-visible::after {
+  content: attr(data-tip); position: absolute; z-index: 20; bottom: calc(100% + 6px); left: 0; width: max-content; max-width: 260px;
+  padding: 6px 9px; white-space: pre-line; font-size: 12px; line-height: 1.35; color: var(--text); text-align: left; pointer-events: none;
+  border: var(--border-width) solid var(--border); border-radius: var(--radius); background: linear-gradient(var(--surface-2), var(--surface-2)), var(--bg); box-shadow: var(--shadow);
+}
+.bc-drop[data-tip]:nth-child(n + 5):hover::after, .bc-drop[data-tip]:nth-child(n + 5):focus-visible::after { left: auto; right: 0; }

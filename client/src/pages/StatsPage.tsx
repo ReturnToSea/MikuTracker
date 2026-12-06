@@ -3,8 +3,9 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { useCharacters, useRefreshStatus, useSaveStats, useSettings, useStats, useStatsTry, useUpdateSettings } from "../api/hooks";
 import type { StatsBoard } from "../api/types";
 import { GearTop, NoCharacters, useGearCharacter } from "../components/GearTop";
+import { formatMeso } from "../lib/flames";
 import {
-  BUFF_NAMES, efficiencyRows, formatHp, formatLoss, formatPct, formatRate, formatWhole, GUILD_NAMES, iconId, keepTest, LINK_NAMES, loadTest, relevant, RENOWN_NAMES, RINGS, scoreChange, shortOf, shownFor, testFrom, toneOf, UNCOUNTED_BUFFS, valueAt, withPick, withValue,
+  BUFF_NAMES, dropCount, dropTitle, efficiencyRows, formatHp, formatLoss, formatPct, formatRate, formatWhole, GUILD_NAMES, iconId, keepTest, LINK_NAMES, loadTest, relevant, RENOWN_NAMES, RINGS, scoreChange, shortOf, shownFor, testFrom, toneOf, UNCOUNTED_BUFFS, valueAt, withPick, withValue,
 } from "../lib/stats";
 
 type Save = (f: (input: StatsInput) => StatsInput) => void;
@@ -417,7 +418,7 @@ function BossTile({ x, picked, onPick }: { x: Boss; picked: boolean; onPick: () 
 
 // The picked boss: its tag and clear %, its HP by phase (each phase's HP bars, or the monsters fought at
 // once), and the damage lost to each gap.
-function BossPanel({ x }: { x: Boss }) {
+function BossPanel({ x, patch }: { x: Boss; patch: string }) {
   const sum = (xs: number[]) => xs.reduce((a, v) => a + v, 0);
   return (
     <section className="block bc-panel" aria-label="Boss details">
@@ -431,6 +432,11 @@ function BossPanel({ x }: { x: Boss }) {
           <div className="small muted">
             {formatWhole(x.bossStat)} / {formatWhole(x.need)} needed
           </div>
+          {x.crystal !== null && (
+            <div className="small muted" title={x.dropsFrom ? `${x.dropsFrom}'s crystal: assumed for this mode (no GMS source says)` : undefined}>
+              Crystal {formatMeso(x.crystal)} solo{x.dropsFrom ? ` (${x.dropsFrom}'s)` : ""}
+            </div>
+          )}
         </div>
       </div>
       <h3 className="stp-sub">HP</h3>
@@ -477,7 +483,41 @@ function BossPanel({ x }: { x: Boss }) {
           </tr>
         </tbody>
       </table>
+      <BossDropsRow x={x} patch={patch} />
     </section>
+  );
+}
+
+// v5.1.0: the boss's drops (GMS's; a Champion or Destiny mode's, its base difficulty's): a picture each in one
+// row (layout A, the owner), its count and a dot for personal in the corners, no text beside them (the
+// owner); the rest on hover (or keyboard focus), in the app's own tooltip at once, a fact a line (the browser's
+// title tooltip only showed after a still second, and the owner missed it). A picture not downloaded: the
+// item's first letter in a dashed tile.
+function BossDropsRow({ x, patch }: { x: Boss; patch: string }) {
+  if (x.drops.length === 0) return null;
+  const mode = x.dropsFrom ? `${x.difficulty} Mode` : null;
+  return (
+    <>
+      <h3 className="stp-sub">Drops</h3>
+      {mode && <p className="tiny muted">{mode}: {x.dropsFrom}'s drops, the difficulty it's built on (assumed: no GMS source says).</p>}
+      <ul className="bc-drops" aria-label="Drops">
+        {x.drops.map((d) => (
+          <li key={d.name} className={`bc-drop${d.icon ? "" : " none"}`} data-tip={dropTitle(d, x.crystal).replaceAll(" · ", "\n")} aria-label={dropTitle(d, x.crystal)} tabIndex={0}>
+            {d.icon ? <img src={d.icon} alt="" /> : <span>{d.name[0]}</span>}
+            {d.personal && <i className="bc-drop-pers" aria-hidden="true" />}
+            {d.count > 1 && <b className="bc-drop-count" aria-hidden="true">{dropCount(d.count)}</b>}
+          </li>
+        ))}
+      </ul>
+      <div className="bc-drop-legend tiny muted">
+        <span>
+          <i className="bc-drop-pers" aria-hidden="true" /> personal
+        </span>
+        <span>number: how many</span>
+        <span>hover a picture for its name</span>
+      </div>
+      <p className="tiny muted">GMS's drops (Nexon's patch notes, the GMS wiki), as of {patch}.</p>
+    </>
   );
 }
 
@@ -505,7 +545,7 @@ function BossClear({ b }: { b: StatsBoard }) {
           </div>
         )}
       </section>
-      {shown && <BossPanel x={shown} />}
+      {shown && <BossPanel x={shown} patch={b.dropsPatch} />}
     </div>
   );
 }

@@ -5,7 +5,9 @@
 // browser loaded (the Network tab, "Save all as HAR"; the boss pictures load as its result page scrolls).
 //   - the buffs', guild skills', links' and Oz rings' into item-icons/stats/, by the Stats page's ids,
 //     replacing the wiki's (run it after scripts/stats-icons.mjs);
-//   - the bosses' into item-icons/bosses/<difficulty>_<id>.png, as MapleScouter names them.
+//   - the bosses' into item-icons/bosses/<difficulty>_<id>.png, as MapleScouter names them;
+//   - the bosses' rewards into item-icons/drops/<name>.png, as MapleScouter names them (v5.1.0: each boss's
+//     drops on the Stats page; the GMS-only ones come from the wiki: npx tsx scripts/drop-icons.ts).
 // A picture no capture has stays as it was (the wiki's, or a letter); the script lists them.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -37,7 +39,7 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 const found = new Map();
 for (const file of files) {
   for (const e of JSON.parse(readFileSync(file, "utf8")).log.entries) {
-    const m = e.request.url.match(/^https:\/\/maplescouter\.com\/((?:doping_v2|linkskill|seedring|bossIcon|images)\/[\w-]+)\.png/);
+    const m = e.request.url.match(/^https:\/\/maplescouter\.com\/((?:doping_v2|linkskill|seedring|bossIcon|images|reward)\/[\w-]+)\.png/);
     const c = e.response?.content;
     if (!m || !c?.text) continue;
     const body = c.encoding === "base64" ? Buffer.from(c.text, "base64") : Buffer.from(c.text, "latin1");
@@ -46,6 +48,7 @@ for (const file of files) {
 }
 mkdirSync(path.join(ICONS, "stats"), { recursive: true });
 mkdirSync(path.join(ICONS, "bosses"), { recursive: true });
+mkdirSync(path.join(ICONS, "drops"), { recursive: true });
 let written = 0;
 for (const [pic, ids] of Object.entries(STATS)) {
   if (!found.has(pic)) continue;
@@ -54,6 +57,8 @@ for (const [pic, ids] of Object.entries(STATS)) {
 }
 const bosses = [...found.keys()].filter((k) => k.startsWith("bossIcon/"));
 for (const k of bosses) writeFileSync(path.join(ICONS, "bosses", `${k.slice("bossIcon/".length)}.png`), found.get(k));
+const rewards = [...found.keys()].filter((k) => k.startsWith("reward/"));
+for (const k of rewards) writeFileSync(path.join(ICONS, "drops", `${k.slice("reward/".length)}.png`), found.get(k));
 const missing = Object.keys(STATS).filter((k) => !found.has(k));
-console.log(`${written} Stats pictures and ${bosses.length} boss pictures written to ${ICONS}.`);
+console.log(`${written} Stats pictures, ${bosses.length} boss pictures and ${rewards.length} reward pictures written to ${ICONS}.`);
 if (missing.length) console.log(`Not in the captures (left as they were): ${missing.join(", ")}`);

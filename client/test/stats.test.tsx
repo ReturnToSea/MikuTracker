@@ -39,10 +39,21 @@ const BOARD: StatsBoard = {
   bosses: [
     { key: "normal_kalos", boss: "kalos", name: "Kalos", difficulty: "Normal", partyLimit: 6, partyOnly: false, rate: 0.405, shown: 0.405, tag: "Party-able", bossStat: 34_370, need: 50_458, icon: "/item-icons/bosses/normal_kalos.png", loss: 0.4624,
       gaps: [{ kind: "level", you: 278, boss: 280, full: 285, loss: 0.16 }, { kind: "sacred", you: 280, boss: 300, full: 350, loss: 0.36 }],
-      phases: [{ name: "Phase 1", hp: [224_448e9] }, { name: "Phase 2", hp: [120_240e9, 120_240e9, 120_240e9, 120_240e9] }], cannotEnter: false },
-    { key: "champion_seren", boss: "seren", name: "Seren", difficulty: "Champion", partyLimit: 1, partyOnly: false, rate: 0.957, shown: 0.957, tag: "Solo Min", bossStat: 44_063, need: 44_900, icon: null, loss: 0, gaps: [{ kind: "level", you: 290, boss: 285, full: 290, loss: 0 }], phases: null, cannotEnter: false },
-    { key: "normal_lotus", boss: "lotus", name: "Lotus", difficulty: "Normal", partyLimit: 6, partyOnly: false, rate: 451.7, shown: 451.7, tag: "Easy", bossStat: 45_409, need: 900, icon: null, loss: 0, gaps: [{ kind: "level", you: 286, boss: 210, full: 215, loss: 0 }], phases: null, cannotEnter: false },
+      phases: [{ name: "Phase 1", hp: [224_448e9] }, { name: "Phase 2", hp: [120_240e9, 120_240e9, 120_240e9, 120_240e9] }], cannotEnter: false,
+      // v5.1.0: Normal Kalos's GMS drops (a picture not downloaded: null), its crystal 260M × 5
+      drops: [
+        { name: "Intense Power Crystal", count: 1, personal: true, crystal: true, icon: "/item-icons/drops/weekly_crystal.png" },
+        { name: "White Jade Boss Ring Box", count: 1, personal: true, icon: "/item-icons/drops/boss_ring_box_white.png" },
+        { name: "Grindstone of Life", count: 1, personal: true, icon: null },
+        { name: "Kalos's Residual Determination (Fragment)", count: 2, personal: true, icon: "/item-icons/drops/frag_eternel_kalos_half.png" },
+        { name: "Sol Erda Energy", count: 1250, personal: true, note: "Not confirmed (a test)", icon: "/item-icons/drops/sole_500.png" },
+        { name: "Vestige of Erion Coupon", count: 180, personal: false, icon: "/item-icons/drops/erion_piece.png" },
+      ],
+      crystal: 1_300_000_000, dropsFrom: null },
+    { key: "champion_seren", boss: "seren", name: "Seren", difficulty: "Champion", partyLimit: 1, partyOnly: false, rate: 0.957, shown: 0.957, tag: "Solo Min", bossStat: 44_063, need: 44_900, icon: null, loss: 0, gaps: [{ kind: "level", you: 290, boss: 285, full: 290, loss: 0 }], phases: null, cannotEnter: false, drops: [{ name: "Mitra's Rage Selection Box", count: 1, personal: false, icon: null }], crystal: 1_096_560_000, dropsFrom: "Hard Seren" },
+    { key: "normal_lotus", boss: "lotus", name: "Lotus", difficulty: "Normal", partyLimit: 6, partyOnly: false, rate: 451.7, shown: 451.7, tag: "Easy", bossStat: 45_409, need: 900, icon: null, loss: 0, gaps: [{ kind: "level", you: 286, boss: 210, full: 215, loss: 0 }], phases: null, cannotEnter: false, drops: [], crystal: null, dropsFrom: null },
   ],
+  dropsPatch: "v.272",
   bossFigures: { patch: "v.272", date: "2026-11-17" },
   curveFigures: { source: "measured", date: "2026-11-18" },
   classFigures: { source: "measured", date: "2026-11-19" },
@@ -354,6 +365,38 @@ describe("the Stats page's views (v4.1.0)", () => {
     const seren = await region("Boss details");
     expect(seren.getByRole("heading", { name: "Champion Seren" })).toBeTruthy();
     expect(seren.getByText("Not known")).toBeTruthy();
+  });
+
+  it("the picked boss's drops (v5.1.0): a picture each at the bottom, the count and a personal dot in the corners, the rest on hover; the crystal's meso under the rate", async () => {
+    show();
+    await view("Boss clear");
+    const panel = await region("Boss details");
+    expect(panel.getByText("Crystal 1.30B solo")).toBeTruthy();
+    const tiles = within(panel.getByRole("list", { name: "Drops" })).getAllByRole("listitem");
+    expect(tiles.map((t) => t.getAttribute("data-tip")!.split("\n")[0])).toEqual(["Intense Power Crystal", "White Jade Boss Ring Box", "Grindstone of Life", "Kalos's Residual Determination (Fragment) ×2", "Sol Erda Energy ×1,250", "Vestige of Erion Coupon ×180"]);
+    // the tooltip: a fact a line (the app's own, shown at once; the browser's title tooltip waited a second)
+    expect(tiles[0]!.getAttribute("data-tip")).toBe("Intense Power Crystal\npersonal: each party member gets their own (Heroic)\n1.30B solo");
+    expect(tiles[4]!.getAttribute("data-tip")).toContain("\nNot confirmed (a test)");
+    expect(tiles.some((t) => t.hasAttribute("title"))).toBe(false);
+    expect(tiles[4]!.getAttribute("aria-label")).toBe("Sol Erda Energy ×1,250 · personal: each party member gets their own (Heroic) · Not confirmed (a test)");
+    // the corners: the count (1.3k past 999) and the personal dot; no words beside the pictures
+    expect(tiles.map((t) => t.querySelector(".bc-drop-count")?.textContent ?? "")).toEqual(["", "", "", "2", "1.3k", "180"]);
+    expect(tiles.map((t) => Boolean(t.querySelector(".bc-drop-pers")))).toEqual([true, true, true, true, true, false]);
+    // a picture not downloaded: its first letter in a dashed tile
+    expect([tiles[2]!.className.includes("none"), tiles[2]!.textContent]).toEqual([true, "G"]);
+    expect(tiles[1]!.querySelector("img")!.getAttribute("src")).toBe("/item-icons/drops/boss_ring_box_white.png");
+    expect(tiles.every((t) => t.tabIndex === 0)).toBe(true); // reachable with the keyboard
+    expect(panel.getByText(/GMS's drops \(Nexon's patch notes, the GMS wiki\), as of v\.272/)).toBeTruthy();
+    // a Champion mode says its drops are its base difficulty's; no crystal meso, no crystal line
+    await userEvent.click((await region("Boss clear")).getByRole("button", { name: "Champion Seren" }));
+    const seren = await region("Boss details");
+    expect(seren.getByText("Champion Mode: Hard Seren's drops, the difficulty it's built on (assumed: no GMS source says).")).toBeTruthy();
+    const cry = seren.getByText("Crystal 1.10B solo (Hard Seren's)");
+    expect(cry.getAttribute("title")).toBe("Hard Seren's crystal: assumed for this mode (no GMS source says)");
+    // and a boss with no drop list shows no drops section (Normal Lotus is past the filter: Show all)
+    await userEvent.click((await region("Boss clear")).getByRole("checkbox", { name: /Show all/ }));
+    await userEvent.click((await region("Boss clear")).getByRole("button", { name: "Normal Lotus" }));
+    expect((await region("Boss details")).queryByRole("list", { name: "Drops" })).toBeNull();
   });
 
   it("stat efficiency: each stat in the main stat, and an amount worked out", async () => {

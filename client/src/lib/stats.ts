@@ -1,5 +1,6 @@
 import { HEXA_NODES, STAT_BUFFS_MAGIC, STAT_BUFFS_PHYSICAL, STATS_DEFAULTS, type StatsInput, type StatsTryInput, statsTryInput } from "@miku/shared";
 import type { StatsBoard } from "../api/types";
+import { formatMeso } from "./flames";
 
 // The Stats page's display rules (v4.0.0), as plain functions.
 
@@ -162,4 +163,29 @@ export function formatHp(n: number): string {
   if (n >= 1e15) return `${(n / 1e15).toFixed(2)}Q`;
   if (n >= 1e12) return `${(n / 1e12).toFixed(1)}T`;
   return `${(n / 1e9).toFixed(1)}B`;
+}
+
+// ── v5.1.0: each boss's drops ──
+type DropRow = StatsBoard["bosses"][number]["drops"][number];
+
+// A drop's count in its picture's corner (the game's stack count): none for one; past 999 in thousands
+// ("1.3k", "12k"), so it fits the tile.
+export function dropCount(n: number): string {
+  if (n <= 1) return "";
+  if (n < 1000) return String(n);
+  const k = n / 1000;
+  return `${k < 10 ? Number(k.toFixed(1)) : Math.round(k)}k`;
+}
+
+// A drop's hover: its name and count, personal or shared (or a solo boss's), the crystal's meso, what isn't
+// confirmed.
+export function dropTitle(d: DropRow, crystal: number | null): string {
+  return [
+    `${d.name}${d.count > 1 ? ` ×${d.count.toLocaleString("en-US")}` : ""}`,
+    d.solo ? "solo boss: all the character's own" : d.personal ? "personal: each party member gets their own (Heroic)" : "shared: one per kill",
+    d.crystal && crystal !== null ? `${formatMeso(crystal)} solo` : null,
+    d.note ?? null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

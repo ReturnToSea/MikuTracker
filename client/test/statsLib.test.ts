@@ -1,7 +1,7 @@
 import { STATS_DEFAULTS, STAT_BUFFS, STAT_BUFFS_A, STAT_BUFFS_B, STAT_EVENT_BUFFS, STAT_LINKS } from "@miku/shared";
 import { describe, expect, it, vi } from "vitest";
 import type { StatsBoard } from "../src/api/types";
-import { BUFF_NAMES, efficiencyRows, UNCOUNTED_BUFFS, formatHp, formatLoss, formatPct, formatRate, formatWhole, GUILD_NAMES, iconId, keepTest, LINK_NAMES, loadTest, relevant, RENOWN_NAMES, RINGS, scoreChange, shortOf, shownFor, testFrom, toneOf, valueAt, withPick, withValue } from "../src/lib/stats";
+import { BUFF_NAMES, efficiencyRows, UNCOUNTED_BUFFS, formatHp, formatLoss, formatPct, formatRate, formatWhole, GUILD_NAMES, iconId, keepTest, LINK_NAMES, loadTest, relevant, RENOWN_NAMES, RINGS, scoreChange, shortOf, shownFor, testFrom, toneOf, valueAt, withPick, withValue, dropCount, dropTitle } from "../src/lib/stats";
 import { boxesOn, shortNumber } from "../src/lib/statValues";
 
 describe("names", () => {
@@ -69,7 +69,7 @@ describe("changing the input", () => {
 
 // ── v4.1.0 ──
 type Boss = StatsBoard["bosses"][number];
-const boss = (over: Partial<Boss>): Boss => ({ key: "hard_seren", boss: "seren", name: "Seren", difficulty: "Hard", partyLimit: 6, partyOnly: false, rate: 1, shown: 1, tag: "Possible", bossStat: 1, need: 1, icon: null, phases: null, gaps: [], loss: 0, cannotEnter: false, ...over });
+const boss = (over: Partial<Boss>): Boss => ({ key: "hard_seren", boss: "seren", name: "Seren", difficulty: "Hard", partyLimit: 6, partyOnly: false, rate: 1, shown: 1, tag: "Possible", bossStat: 1, need: 1, icon: null, phases: null, gaps: [], loss: 0, cannotEnter: false, drops: [], crystal: null, dropsFrom: null, ...over });
 
 describe("the boss clears' filter (MapleScouter's): 15% to 1,000%; a party-only boss by its party size", () => {
   it("a solo boss: shown from 15% to 1,000%, both ends in", () => {
@@ -198,5 +198,22 @@ describe("survivors of mutation testing (v4.1.0)", () => {
     keepTest(4, null);
     expect(window.localStorage.getItem("miku-stats-test-4")).toBeNull();
     expect(window.localStorage.length).toBe(0);
+  });
+});
+
+// ── v5.1.0 ──
+describe("each boss's drops: the corner count and the hover", () => {
+  it("the count: none for one; up to 999 as is; past it in thousands (one decimal under 10k)", () => {
+    expect([dropCount(1), dropCount(2), dropCount(999), dropCount(1000), dropCount(1250), dropCount(9_960), dropCount(12_400)]).toEqual(["", "2", "999", "1k", "1.3k", "10k", "12k"]);
+  });
+
+  it("the hover: name and count, personal or shared, the crystal's meso solo, what isn't confirmed", () => {
+    const drop = (over: object) => ({ name: "Sol Erda Energy", count: 750, personal: true, icon: null, ...over }) as Boss["drops"][number];
+    expect(dropTitle(drop({}), null)).toBe("Sol Erda Energy ×750 · personal: each party member gets their own (Heroic)");
+    expect(dropTitle(drop({ name: "Vestige of Erion Coupon", count: 1200, personal: false }), null)).toBe("Vestige of Erion Coupon ×1,200 · shared: one per kill");
+    expect(dropTitle(drop({ name: "Intense Power Crystal", count: 1, crystal: true }), 1_300_000_000)).toBe("Intense Power Crystal · personal: each party member gets their own (Heroic) · 1.30B solo");
+    expect(dropTitle(drop({ name: "Intense Power Crystal", count: 1, crystal: true }), null)).toBe("Intense Power Crystal · personal: each party member gets their own (Heroic)");
+    expect(dropTitle(drop({ name: "Fated Eternal Armor Box", count: 1, personal: false, solo: true }), null)).toBe("Fated Eternal Armor Box · solo boss: all the character's own");
+    expect(dropTitle(drop({ note: "The GMS wiki's 600: not confirmed" }), 5)).toBe("Sol Erda Energy ×750 · personal: each party member gets their own (Heroic) · The GMS wiki's 600: not confirmed");
   });
 });

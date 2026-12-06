@@ -342,6 +342,39 @@ describe("GET /api/stats/:id: the boss clears (v4.1.0)", () => {
     expect(bossOf(b, "Hard", "blackMage").gaps.find((g) => g.kind === "arcane")).toEqual({ kind: "arcane", you: 1380, boss: 1320, full: 1452, loss: expect.closeTo(1 - 1 / 1.1, 9) });
   });
 
+  it("each boss's GMS drops (v5.1.0), with their pictures when downloaded, and the crystal's meso solo (the Bosses page's price × 5); a mode's are its base difficulty's", async () => {
+    mkdirSync(path.join(iconDir, "drops"), { recursive: true });
+    writeFileSync(path.join(iconDir, "drops", "weekly_crystal.png"), "png");
+    const id = await character("Mercedes", 278);
+    await save(id, SCREENSHOT);
+    const b = await get(`/api/stats/${id}`);
+    expect(b.dropsPatch).toBe("v.272");
+    type Row = Boss & { drops: { name: string; count: number; personal: boolean; icon: string | null; crystal?: true }[]; crystal: number | null };
+    const kalos = bossOf(b, "Normal", "kalos") as Row;
+    // Normal Kalos: 260,000,000 × 5 = 1,300,000,000
+    expect(kalos.crystal).toBe(1_300_000_000);
+    expect(kalos.drops).toEqual([
+      { name: "Intense Power Crystal", count: 1, personal: true, crystal: true, icon: "/item-icons/drops/weekly_crystal.png" },
+      { name: "White Jade Boss Ring Box", count: 1, personal: true, icon: null },
+      { name: "Grindstone of Life", count: 1, personal: true, icon: null },
+      { name: "Kalos's Residual Determination (Fragment)", count: 2, personal: true, icon: null },
+      { name: "Sol Erda Energy", count: 250, personal: true, icon: null },
+    ]);
+    // Champion Seren: Hard Seren's drops and crystal (219,312,000 × 5 = 1,096,560,000); Destiny Kalos: Chaos Kalos's (520,000,000 × 5)
+    const [champion, hard] = [bossOf(b, "Champion", "seren") as Row, bossOf(b, "Hard", "seren") as Row];
+    expect([champion.drops, champion.crystal, (champion as Row & { dropsFrom: string }).dropsFrom]).toEqual([hard.drops, 1_096_560_000, "Hard Seren"]);
+    expect([(hard as Row & { dropsFrom: string | null }).dropsFrom, (bossOf(b, "Destiny", "kalos") as Row & { dropsFrom: string }).dropsFrom]).toEqual([null, "Chaos Kalos"]);
+    expect((bossOf(b, "Destiny", "kalos") as Row).crystal).toBe(2_600_000_000);
+    // Black Mage's monthly crystal: Extreme 3,600,000,000 × 5
+    expect((bossOf(b, "Extreme", "blackMage") as Row).crystal).toBe(18_000_000_000);
+    // Mayrin (Challenger only): no crystal
+    const chal = await get(`/api/stats/${await character("Ren", 278, SOLE_OWNER, 900).then(async (cid) => (await save(cid, SCREENSHOT), cid))}`);
+    const mayrin = bossOf(chal, "Hard", "maerin") as Row;
+    expect([mayrin.crystal, mayrin.drops.some((x) => x.crystal), mayrin.drops.length]).toEqual([null, false, 4]);
+    // solo: neither personal nor shared, and not confirmed which difficulty drops what
+    expect(mayrin.drops.every((x) => (x as { solo?: true }).solo === true && !x.personal && /isn't confirmed/.test((x as { note?: string }).note ?? ""))).toBe(true);
+  });
+
   it("the event Arcane and Sacred Power count while the event stats are on, and only for the boss clears", async () => {
     const id = await character();
     const withEvent = { ...SCREENSHOT, eventStats: { ...SCREENSHOT.eventStats, arcane: 50, sacred: 30 } };

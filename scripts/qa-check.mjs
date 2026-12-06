@@ -1374,6 +1374,16 @@ try {
   await bossBox.getByRole("button", { name: "Normal Kalos" }).click();
   const bossPanel = page.getByRole("region", { name: "Boss details" });
   check("Boss clear", "a tile picked: its details, its HP by phase (Normal Kalos: 224.4T, then four 120.2T bars) and the damage lost", (await bossPanel.getByRole("heading", { name: "Normal Kalos" }).count()) === 1 && /224\.4T/.test(await bossPanel.innerText()) && (await bossPanel.locator(".bc-bar").nth(1).locator("i").count()) === 4 && /Combined/.test(await bossPanel.innerText()));
+  // v5.1.0: each boss's GMS drops at the bottom of its details; the crystal's meso under the rate
+  const dropTiles = bossPanel.getByRole("list", { name: "Drops" }).getByRole("listitem");
+  const dropNames = (await dropTiles.evaluateAll((els) => els.map((e) => e.getAttribute("data-tip")))).map((t) => t.split("\n")[0]);
+  check("Drops", "Normal Kalos's GMS drops at the bottom of its details, in order, after Damage lost", dropNames.join(" | ") === "Intense Power Crystal | White Jade Boss Ring Box | Grindstone of Life | Kalos's Residual Determination (Fragment) ×2 | Sol Erda Energy ×250" && (await bossPanel.innerText()).indexOf("Drops") > (await bossPanel.innerText()).indexOf("Combined"), dropNames.join(" | "));
+  check("Drops", "the corners: a count (2, 250) and a dot for personal; no words beside the pictures", (await dropTiles.locator(".bc-drop-count").allInnerTexts()).join() === "2,250" && (await dropTiles.locator(".bc-drop-pers").count()) === 5 && (await dropTiles.evaluateAll((els) => els.every((e) => !e.querySelector("img") || e.innerText.trim() === "" || /^\d+$/.test(e.innerText.trim())))));
+  check("Drops", "the crystal: its meso on hover and under the rate (Normal Kalos 260M × 5 = 1.30B solo)", /1\.30B solo/.test((await dropTiles.first().getAttribute("data-tip")) ?? "") && /Crystal 1\.30B solo/.test(await bossPanel.innerText()));
+  if (existsSync(path.join(qa.dir, "item-icons", "drops"))) check("Drops", "the pictures load (MapleScouter's and the wiki's, from the data folder)", (await dropTiles.locator("img").evaluateAll((imgs) => imgs.every((i) => i.naturalWidth > 0))) && (await dropTiles.locator("img").count()) === 5);
+  await bossBox.getByRole("button", { name: "Champion Seren" }).click();
+  check("Drops", "a Champion mode: its base difficulty's drops (Hard Seren's), saying so", /Champion Mode: Hard Seren's drops, the difficulty it's built on \(assumed/.test(await bossPanel.innerText()) && (await bossPanel.getByRole("list", { name: "Drops" }).getByRole("listitem").count()) === 8 && /Crystal 1\.10B solo \(Hard Seren's\)/.test(await bossPanel.innerText()));
+  await bossBox.getByRole("button", { name: "Normal Kalos" }).click();
   await shot("23e-boss-clear");
   await viewBtn("Efficiency").click();
   const effBox = page.getByRole("region", { name: "Stat efficiency" });
@@ -1471,6 +1481,10 @@ try {
   await page.getByRole("button", { name: "Log", exact: true }).click();
   await page.getByRole("heading", { name: "MikuBeam's pitched drops" }).waitFor();
   await shot("55-pitched-log-pochacco");
+  await go("/stats");
+  await page.getByRole("button", { name: "Boss clear", exact: true }).click();
+  await page.getByRole("region", { name: "Boss details" }).waitFor();
+  await shot("56-boss-drops-pochacco");
   await go("/themes");
   await page.locator(".theme-card", { hasText: "Ren" }).click();
   await settle(1200);

@@ -18,6 +18,8 @@ import { type ClassFiguresSource, classFiguresSource, type CurveSource, cooldown
 import { ownCharacter } from "./characters";
 import { savedInput as hexaInputOf } from "./hexa";
 import { equippedItems } from "./gear";
+import { BOSS_DROPS_PATCH } from "../gameFigures/bossDrops";
+import { bossDrops, type BossDrops } from "./bossDrops";
 import { iconFiles } from "./icons";
 import { overlay, parseSaved, readJson } from "./saved";
 
@@ -48,6 +50,7 @@ export interface StatsBoard {
   out: { finalDamage: number; generalRange: number; atkTotal: number; score380: number | null; score300: number | null; normal380: number | null; normal300: number | null };
   efficiency: Efficiency | null;
   bosses: BossRow[];
+  dropsPatch: string; // v5.1.0: the GMS patch the drop lists are as of
   bossFigures: { patch: string; date: string }; // the boss clears' figures: the GMS patch, and the day we rebuilt them
   curveFigures: { source: CurveSource; date: string } | null; // where the job's score curve comes from, and the day we rebuilt the curves (null: no curve)
   classFigures: { source: ClassFiguresSource; date: string } | null; // where the job's own figures come from (v4.6.0: measured against MapleScouter, or mapledoro's), and their day (null: none)
@@ -62,6 +65,9 @@ export interface BossRow extends BossClear {
   need: number; // the score that clears it exactly
   icon: string | null;
   phases: Phase[] | null;
+  drops: BossDrops["drops"]; // v5.1.0: GMS's, a mode's its base difficulty's
+  crystal: number | null; // the crystal's meso, solo on a Heroic world (null: none)
+  dropsFrom: string | null; // a Champion or Destiny mode: whose drops it's taken to give ("Hard Seren")
 }
 
 // MapleScouter's order for the HEXA nodes (its Enter Directly page).
@@ -151,7 +157,7 @@ async function worked(c: StatsCharacter, input: StatsInput, level: number, level
   const rings = Object.fromEntries(
     Object.entries(RING_ITEMS).map(([k, id]) => [k, icons[RING_PICS[k as keyof typeof RING_PICS]] ?? (existsSync(path.join(dir, `${id}.png`)) ? `/item-icons/${id}.png` : null)]),
   ) as StatsBoard["rings"];
-  const base = { input, level, heroic, rings, bossFigures: { patch: BOSS_FIGURES.patch, date: BOSS_FIGURES.generated }, curveFigures: curveSource(c.job), classFigures: classFiguresSource(c.job), source: `MapleScouter's formula and figures (mapledoro's copy, read ${STATS_FIGURES.generated}); the HEXA cores' (read ${HEXA_FIGURES.generated}); the boss cuts (read ${BOSS_FIGURES.generated})` };
+  const base = { input, level, heroic, rings, dropsPatch: BOSS_DROPS_PATCH, bossFigures: { patch: BOSS_FIGURES.patch, date: BOSS_FIGURES.generated }, curveFigures: curveSource(c.job), classFigures: classFiguresSource(c.job), source: `MapleScouter's formula and figures (mapledoro's copy, read ${STATS_FIGURES.generated}); the HEXA cores' (read ${HEXA_FIGURES.generated}); the boss cuts (read ${BOSS_FIGURES.generated})` };
   if (!f) {
     const none = { finalDamage: 0, generalRange: 0, atkTotal: 0, score380: null, score300: null, normal380: null, normal300: null };
     return { ...base, curveFigures: null, classFigures: null, icons: {}, known: false, shine: isShine(c.job), labels: { main: "Main stat", sub: "Secondary stat", third: null, atk: "Attack" }, sacred: false, options: { ruinShield: false, oneHanded: false, magic: false }, hexa: [], out: none, efficiency: null, bosses: [] };
@@ -169,11 +175,12 @@ async function worked(c: StatsCharacter, input: StatsInput, level: number, level
   const x = clearInputs(job, counted, ctx, contextOf(hexa, { ...levels, ascent: 0 }, { level, heroic, sacred }), challenger ? normalCtx : null, f.maxed, hpMain, links, refs);
   const all = bossesFor(challenger);
   const bossFiles = iconFiles("bosses");
+  const dropFiles = x ? iconFiles("drops") : new Set<string>();
   const bosses: BossRow[] = x
     ? all.map((b) => {
         const key = `${b.difficulty.toLowerCase()}_${b.name}`;
         const clear = bossClear(b, level, input.stats.arcane + ev.arcane, input.stats.sacred + ev.sacred, x);
-        return { ...clear, key, boss: b.name, name: b.label, difficulty: b.difficulty, partyLimit: b.partyLimit, need: scoreNeeded(b, x), icon: bossFiles.has(`${key}.png`) ? `/item-icons/bosses/${key}.png` : null, phases: phasesOf(b) };
+        return { ...clear, key, boss: b.name, name: b.label, difficulty: b.difficulty, partyLimit: b.partyLimit, need: scoreNeeded(b, x), icon: bossFiles.has(`${key}.png`) ? `/item-icons/bosses/${key}.png` : null, phases: phasesOf(b), ...bossDrops(key, dropFiles) };
       })
     : [];
   const nodes = hexa.nodes.filter((n) => n.key !== "janus").sort((a, b) => HEXA_ORDER.indexOf(a.key) - HEXA_ORDER.indexOf(b.key));
