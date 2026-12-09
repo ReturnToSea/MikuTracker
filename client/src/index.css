@@ -1036,6 +1036,7 @@ select { font: inherit; color: var(--text); padding: 4px 6px; border: var(--bord
   .rail.event .rail-group .rail-pages { display: flex; }
 }
 .q-stack { display: grid; gap: 16px; }
+.q-stack > * { min-width: 0; } /* (v6.1.0: a wide table scrolls in its box, not the page) */
 .q-char { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: end; }
 .q-char .field { display: grid; gap: 2px; font-size: 12px; color: var(--text-muted); }
 .q-ask { display: inline-flex; gap: 8px; align-items: center; }
@@ -1076,3 +1077,71 @@ select { font: inherit; color: var(--text); padding: 4px 6px; border: var(--bord
 .q-unconf { color: var(--warning); font-size: 11px; }
 @media (max-width: 900px) { .q-ed-grid { grid-template-columns: 1fr; } }
 .q-table .link-btn { color: var(--text); text-decoration: none; font: inherit; text-align: left; }
+
+/* v6.1.0: event mode's boxes solid (the owner: event pages only) */
+.app.event-mode { --surface: var(--surface-solid); --surface-2: var(--surface-2-solid); --surface-blur: none; }
+
+/* v6.1.0: Quanah's Progress page (layout D2) */
+.p-top { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; }
+.p-big { font-size: 2.2em; font-weight: 700; color: var(--line); font-family: var(--font-display); }
+.p-stat { display: grid; gap: 2px; }
+.p-stat b { font-size: 1.25em; }
+.p-stat > span { font-size: 12px; color: var(--text-muted); }
+.p-stat .row { display: inline-flex; gap: 6px; align-items: center; }
+.p-track { position: relative; height: 12px; border-radius: 6px; background: var(--border); margin-top: 12px; overflow: hidden; }
+.p-fill { position: absolute; top: 0; bottom: 0; background: var(--line); }
+.p-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--bg); }
+.p-labels { position: relative; height: 16px; margin-top: 4px; font-size: 11px; color: var(--text-muted); }
+.p-labels span { position: absolute; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-bar { display: block; height: 10px; border-radius: 5px; background: var(--border); overflow: hidden; }
+.p-bar > i { display: block; height: 100%; background: var(--line); }
+.p-bar.sm { height: 5px; width: 90px; flex: none; }
+.p-bar.sm > i { background: var(--accent); }
+.p-split { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+.p-split > .q-stack > .block, .p-split > .block { margin-bottom: 0; }
+.p-nav { display: grid; gap: 6px; }
+.p-nav button { text-align: left; border: var(--border-width) solid var(--border); background: var(--surface); border-radius: var(--radius); padding: 10px 12px; color: var(--text); font: inherit; display: grid; gap: 4px; box-shadow: var(--shadow); }
+.p-nav button[aria-pressed="true"] { border-color: var(--accent); background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface); } /* (over the solid box: the tint alone is see-through) */
+.p-nav .t { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.p-nav .tick { color: var(--good); }
+.p-h2 { margin: 0 0 8px; font-size: 1.05em; }
+.p-dim { display: grid; gap: 6px; font-size: 13px; }
+.p-dim label { display: grid; grid-template-columns: minmax(110px, 1fr) 56px 20px 60px; gap: 8px; align-items: center; }
+.p-dim .p-bar.sm { width: 60px; }
+.p-dim .text-input { width: 100%; }
+.p-sec h2 { margin: 0; font-size: 1.05em; }
+.p-sec-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.p-sec-head .right { display: flex; gap: 12px; align-items: center; font-size: 13px; }
+.p-sum3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.p-sum3 > div { border: var(--border-width) solid var(--border); border-radius: var(--radius); padding: 6px 10px; font-size: 12px; display: grid; gap: 2px; justify-items: start; }
+.p-sum3 b { font-size: 1.15em; }
+.act { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; border: 1px solid var(--border); white-space: nowrap; }
+.act.Farming { border-color: var(--sys-flames); color: var(--sys-flames); }
+.act.Bossing { border-color: var(--sys-starforce); color: var(--sys-starforce); }
+.act.Battlesim { border-color: var(--sys-potential); color: var(--sys-potential); }
+.a-block { margin-top: 10px; border: var(--border-width) solid var(--border); border-radius: var(--radius); padding: 8px 10px; display: grid; gap: 2px; }
+.a-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding-bottom: 6px; }
+.a-head b { margin-left: auto; color: var(--line); }
+.a-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 1.4fr) 130px; gap: 10px; align-items: baseline; font-size: 13px; padding: 3px 0; border-top: 1px solid var(--border); }
+.a-row a { color: var(--accent); }
+.a-row .h { text-align: right; white-space: nowrap; }
+.a-row.longest .h { color: var(--line); font-weight: 700; }
+.p-parts { width: 100%; border-collapse: collapse; font-size: 13px; }
+.p-parts th { text-align: left; font-size: 11px; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border); padding: 4px 6px; }
+.p-parts td { border-bottom: 1px solid var(--border); padding: 5px 6px; vertical-align: middle; }
+
+/* v6.1.0: Quanah's Settings */
+.s-in { width: 74px; font: inherit; font-size: 13px; color: var(--text); background: var(--surface-2); border: var(--border-width) solid var(--border); border-radius: calc(var(--radius) * .6); padding: 3px 6px; }
+.s-in.sm { width: 60px; }
+.s-in.exp { width: 130px; }
+.s-rates td:first-child { white-space: nowrap; }
+.s-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.s-2 > .block { margin-bottom: 0; }
+.s-cost td { padding: 2px 6px; }
+.s-cost .s-in { width: 70px; }
+@media (max-width: 900px) {
+  .p-split, .s-2 { grid-template-columns: minmax(0, 1fr); }
+  .a-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .a-row .h { grid-column: 1 / -1; text-align: left; }
+}
+.table-scroll { overflow-x: auto; }

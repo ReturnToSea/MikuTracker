@@ -28,7 +28,7 @@ const HAT_OPTIONS = {
 const routes = (board: QuanahBoard) => ({ ...BASE_ROUTES, "GET /quanah": board, "GET /quanah/items/libae-hat/options": HAT_OPTIONS, "GET /quanah/items/ring-restraint/options": { starMax: 0, flames: [], potential: null, skills: null }, "PUT /quanah/character": undefined, "DELETE /quanah/character": undefined, "PUT /quanah/items/libae-hat": undefined, "PUT /quanah/items/ring-restraint": undefined });
 
 describe("event mode's rail", () => {
-  it("the Event tab swaps the rail: Quanah's group (Gear only so far), Themes and Back", async () => {
+  it("the Event tab swaps the rail: Quanah's group (Progress, Gear, HEXA, Settings), Themes and Back", async () => {
     fakeServer(routes(EMPTY));
     renderWithApp(<App />);
     await userEvent.click(screen.getByRole("link", { name: "Event" }));
@@ -36,11 +36,16 @@ describe("event mode's rail", () => {
     expect(screen.queryByRole("navigation", { name: "Features" })).toBeNull();
     expect(rail.getAllByRole("link").map((l) => [l.textContent!.replace("▾", "").trim(), l.getAttribute("href")])).toEqual([
       ["Quanah", "/event/quanah"],
+      ["Progress", "/event/quanah/progress"],
       ["Gear", "/event/quanah/gear"],
+      ["HEXA", "/event/quanah/hexa"],
+      ["Settings", "/event/quanah/settings"],
       ["Themes", "/event/themes"],
       ["Back", "/"],
     ]);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Quanah Gear");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Quanah Progress");
+    // event mode's boxes are solid (the normal app's aren't)
+    expect(document.querySelector(".app")!.classList.contains("event-mode")).toBe(true);
     // Themes stays in event mode; Back goes home, to the normal rail
     await userEvent.click(rail.getByRole("link", { name: "Themes" }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Themes");
@@ -48,11 +53,12 @@ describe("event mode's rail", () => {
     await userEvent.click(within(screen.getByRole("navigation", { name: "Event" })).getByRole("link", { name: "Back" }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Home");
     expect(screen.getByRole("navigation", { name: "Features" })).toBeTruthy();
+    expect(document.querySelector(".app")!.classList.contains("event-mode")).toBe(false);
   });
-  it("any other event address goes to Quanah's Gear tab", async () => {
+  it("any other event address goes to Quanah's Progress tab", async () => {
     fakeServer(routes(EMPTY));
     renderWithApp(<App />, "/event/nothing");
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Quanah Gear"));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Quanah Progress"));
   });
 });
 

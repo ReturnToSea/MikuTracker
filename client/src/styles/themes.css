@@ -12,6 +12,9 @@
   --bg-position: center, 0 0, 0 0;
   --surface: rgba(30, 29, 46, 0.74);
   --surface-2: rgba(50, 48, 72, 0.88);
+  /* v6.1.0: the same, solid (event mode: the art behind made its pages hard to read) */
+  --surface-solid: #1e1d2e;
+  --surface-2-solid: #323048;
   --border: #4a4766;
   --border-width: 1px;
   --text: #f3eee6;
@@ -68,6 +71,8 @@
   --bg-position: center, center bottom, 0 0, 0 0;
   --surface: rgba(255, 255, 255, 0.9);
   --surface-2: #eaf6fd;
+  --surface-solid: #ffffff;
+  --surface-2-solid: #eaf6fd;
   --border: #231f20;
   --border-width: 2px;
   --text: #231f20;

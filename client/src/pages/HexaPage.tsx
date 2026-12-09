@@ -1,9 +1,9 @@
 import type { HexaInput, HexaStat } from "@miku/shared";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { useHexa, useHexaTabs, useRefreshStatus, useSaveHexa, useSettings, useUpdateSettings } from "../api/hooks";
 import type { HexaBoard, HexaOrderStep } from "../api/types";
 import { GearTop, NoCharacters, useGearCharacter } from "../components/GearTop";
-import { approx, dateAfter, doneShare, dungeonLabels, formatCount, formatDays, HEXA_GROUPS, levelsText, lineMax, nodeTag, perWeekOf, rankOf, readyText, sameLines, shortName, STAT_LABELS, statChoices, stepLabel, unlockedOf, wantedOf, withAllDesired, withLevel, withStatLine, withStatPick, withStatUnlocked } from "../lib/hexa";
+import { approx, dateAfter, doneShare, dungeonLabels, formatCount, formatDays, formatHours, HEXA_GROUPS, levelsText, lineMax, nodeTag, perWeekOf, rankOf, readyHours, readyText, sameLines, shortName, STAT_LABELS, statChoices, stepLabel, unlockedOf, wantedOf, withAllDesired, withLevel, withStatLine, withStatPick, withStatUnlocked } from "../lib/hexa";
 import { formatFd } from "../lib/upgrades";
 
 type Save = (f: (input: HexaInput) => HexaInput) => void;
@@ -11,6 +11,12 @@ type Icons = HexaBoard["icons"];
 
 // A whole number typed in a box: saved on Enter or leaving the box (rounded, kept within its range; the box
 // then shows what's saved); anything else goes back.
+// v6.1.0: the Quanah HEXA tab: the same page, its fragments counted per hour of farming (times in hours).
+const PerHour = createContext(false);
+function useReady(): (days: number | null, now: Date) => string {
+  return useContext(PerHour) ? (h) => readyHours(h) : readyText;
+}
+
 function NumBox({ value, label, min, max, onCommit, wide = false }: { value: number; label: string; min: number; max: number; onCommit: (n: number) => void; wide?: boolean }) {
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
@@ -194,6 +200,31 @@ function Progress({ b, onSave }: { b: HexaBoard; onSave: Save }) {
 // much comes in and how long to everything wanted.
 function Fragments({ b, onSave }: { b: HexaBoard; onSave: Save }) {
   const when = dateAfter(b.fragments.days, new Date());
+  const perHour = useContext(PerHour);
+  if (perHour) {
+    // (the input's per-day box is per hour here; no Erda's Request or Epic Dungeon in Quanah)
+    return (
+      <section className="block" aria-label="Fragment calculator">
+        <h2 className="hexa-calc-title">
+          {b.icons.frags && <img src={b.icons.frags} alt="" />}
+          Fragment calculator
+        </h2>
+        <div className="hexa-calc small">
+          <label>
+            Owned <NumBox value={b.input.owned} label="Fragments owned" min={0} max={10_000_000} wide onCommit={(v) => onSave((i) => ({ ...i, owned: v }))} />
+          </label>
+          <label>
+            Per hour <NumBox value={b.input.perDay} label="Fragments an hour of farming" min={0} max={100_000} onCommit={(v) => onSave((i) => ({ ...i, perDay: v }))} />
+          </label>
+        </div>
+        <p className="hexa-calc-out small muted" role="status">
+          <span>
+            Everything wanted: <b>{formatHours(b.fragments.days)}</b>
+          </span>
+        </p>
+      </section>
+    );
+  }
   return (
     <section className="block" aria-label="Fragment calculator">
       <h2 className="hexa-calc-title">
@@ -237,6 +268,7 @@ function Fragments({ b, onSave }: { b: HexaBoard; onSave: Save }) {
 // The upgrade priority: the next upgrade on top, then each one after it, scrolling on its own; held in view.
 function Priority({ b }: { b: HexaBoard }) {
   const now = new Date();
+  const ready = useReady();
   const [next, ...rest] = b.priority;
   return (
     <section className="block hexa-side" aria-label="Upgrade priority">
@@ -263,7 +295,7 @@ function Priority({ b }: { b: HexaBoard }) {
             </div>
             <div className="hexa-next-row">
               <span className="tiny muted">
-                {levelsText(next)} · ready {readyText(next.days, now)}
+                {levelsText(next)} · ready {ready(next.days, now)}
               </span>
               <Mats icons={b.icons} cost={next.cost} prefix={approx(!next.estimate.cost)} />
             </div>
@@ -296,7 +328,7 @@ function Priority({ b }: { b: HexaBoard }) {
                       {formatCount(r.cost.frags)}
                     </td>
                     <td className="num good">{`${approx(!r.estimate.fd)}${formatFd(r.fd)}`}</td>
-                    <td className="num tiny">{readyText(r.days, now)}</td>
+                    <td className="num tiny">{ready(r.days, now)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -313,6 +345,7 @@ function Priority({ b }: { b: HexaBoard }) {
 
 // One step of the full order, its details shown on hover (or focus).
 function Step({ s, n, state, icons, now }: { s: HexaOrderStep; n: number; state: string; icons: Icons; now: Date }) {
+  const ready = useReady();
   const stat = s.node.startsWith("stat");
   return (
     <li className={`hexa-step ${state}`} tabIndex={0} aria-label={`${n}. ${s.name} ${levelsText(s)}`}>
@@ -328,7 +361,7 @@ function Step({ s, n, state, icons, now }: { s: HexaOrderStep; n: number; state:
         <Mats icons={icons} cost={s.cost} prefix={approx(!s.estimate.cost)} />
         <span className="good">{`${approx(!s.estimate.fd)}${formatFd(s.fd)}`}</span>
         {stat && <span className="muted">rank 0 to 20 on average, with its stats (or the best for you)</span>}
-        <span className="muted">{s.done ? "done" : s.days === 0 ? "you have the fragments now" : `ready ${readyText(s.days, now)}`}</span>
+        <span className="muted">{s.done ? "done" : s.days === 0 ? "you have the fragments now" : `ready ${ready(s.days, now)}`}</span>
       </span>
     </li>
   );
@@ -374,7 +407,6 @@ export function HexaPage() {
   useRefreshStatus(); // after each check of Nexon, the levels (HEXA Stat's "Needs Lv.") are worked out again
   const tabs = useHexaTabs(world);
   const [picked, setPicked] = useGearCharacter();
-  const [view, setView] = useState<"tracker" | "order">("tracker");
   const list = tabs.data?.characters;
   const c = list?.find((x) => x.id === picked) ?? list?.[0];
   const board = useHexa(c?.known ? c.id : undefined);
@@ -395,33 +427,43 @@ export function HexaPage() {
       {c && !c.known && <p className="notice block">{c.shine ? `${c.job} is a SHINE class: it has Erda Link instead of the HEXA Matrix.` : `HEXA for ${c.job} isn't in the figures yet.`}</p>}
       {c?.known && b?.known && (
         <>
-          <div className="hexa-view">
-            <div className="segmented" role="group" aria-label="View">
-              <button type="button" aria-pressed={view === "tracker"} onClick={() => setView("tracker")}>
-                Tracker
-              </button>
-              <button type="button" aria-pressed={view === "order"} onClick={() => setView("order")}>
-                Full order
-              </button>
-            </div>
-          </div>
-          {view === "tracker" ? (
-            <div className="hexa-split">
-              <div>
-                <Summary b={b} onSave={onSave} />
-                <Progress b={b} onSave={onSave} />
-                <Fragments b={b} onSave={onSave} />
-              </div>
-              <Priority b={b} />
-            </div>
-          ) : (
-            <>
-              <Summary b={b} onSave={onSave} />
-              <FullOrder b={b} />
-            </>
-          )}
+          <HexaBody b={b} onSave={onSave} />
         </>
       )}
     </div>
+  );
+}
+
+// The page's body for a worked-out board: the Tracker and Full order views (the Quanah HEXA tab's too: `perHour`).
+export function HexaBody({ b, onSave, perHour = false }: { b: HexaBoard; onSave: Save; perHour?: boolean }) {
+  const [view, setView] = useState<"tracker" | "order">("tracker");
+  return (
+    <PerHour.Provider value={perHour}>
+      <div className="hexa-view">
+        <div className="segmented" role="group" aria-label="View">
+          <button type="button" aria-pressed={view === "tracker"} onClick={() => setView("tracker")}>
+            Tracker
+          </button>
+          <button type="button" aria-pressed={view === "order"} onClick={() => setView("order")}>
+            Full order
+          </button>
+        </div>
+      </div>
+      {view === "tracker" ? (
+        <div className="hexa-split">
+          <div>
+            <Summary b={b} onSave={onSave} />
+            <Progress b={b} onSave={onSave} />
+            <Fragments b={b} onSave={onSave} />
+          </div>
+          <Priority b={b} />
+        </div>
+      ) : (
+        <>
+          <Summary b={b} onSave={onSave} />
+          <FullOrder b={b} />
+        </>
+      )}
+    </PerHour.Provider>
   );
 }

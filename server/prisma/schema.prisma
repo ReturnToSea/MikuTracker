@@ -383,3 +383,25 @@ model QuanahItem {
 
   @@id([ownerId, item])
 }
+
+// v6.1.0: Quanah's Settings (the farm rates, the bosses, the costs): one per owner, kept when the Quanah
+// character is deleted and made again. `data`: the JSON of @miku/shared's QuanahSettingsInput, checked on
+// saving and reading. No row: the defaults (QUANAH_SETTINGS_DEFAULTS).
+model QuanahSettings {
+  ownerId String @id
+  data    String
+}
+
+// v6.1.0: what's typed on the Quanah Progress page (tickets on hand, orbs, 18/18's hours, the Dimensional
+// Skills): the JSON of QuanahProgressInput. Deleted with the Quanah character.
+model QuanahProgress {
+  ownerId String @id
+  data    String
+}
+
+// v6.1.0: the Quanah character's HEXA page as typed (HexaPlan's, for the Quanah character, which isn't a
+// `Character`): the JSON of HexaInput. Deleted with the Quanah character.
+model QuanahHexa {
+  ownerId String @id
+  data    String
+}

@@ -597,3 +597,79 @@ export const quanahOptionsQuery = z.strictObject({
   level: z.coerce.number().int().min(1).max(MAX_LEVEL).optional(),
   att: z.coerce.number().int().min(0).max(2000).optional(),
 });
+
+// v6.1.0: Quanah's Settings (one set per owner, kept when the character is deleted) and what's typed on its
+// Progress page. Every figure the owner's to set; a rate or cost not known yet is null (its hours show "—").
+export const QUANAH_ACTIVITIES = ["proving", "levelSim", "fragSim", "advanced"] as const; // Proving Fields 1-1 / 1-2, levelling and fragment-focused Battlesim, Advanced Fields 3-2 / 3-3
+export type QuanahActivity = (typeof QUANAH_ACTIVITIES)[number];
+export const QUANAH_RESOURCES = ["exp", "crystals", "gold", "silver", "grindstones", "mapae", "hexa"] as const; // an hour's EXP, Quanah Crystals, Gold and Silver tickets, Grindstones, Mapae Fragments, HEXA (Sol Erda) Fragments
+export type QuanahResource = (typeof QUANAH_RESOURCES)[number];
+// The bosses the planner uses: Normal Malefic Star (a random Pitched box of 7; Mapae Fragments), each box item's
+// own boss (Silver), Extreme Kalos (an Eternal box, picked), Extreme Lotus (Total Control), Extreme Black Mage
+// (the Genesis Badge), Chosen Seren (Mitra's Rage).
+export const QUANAH_BOSSES = ["normalStar", "hardLotus", "hardDamien", "hardLucid", "hardWill", "chaosGloom", "hardVerus", "hardDarknell", "extremeKalos", "extremeLotus", "extremeBlackMage", "chosenSeren"] as const;
+export type QuanahBoss = (typeof QUANAH_BOSSES)[number];
+// The item levels Star Force costs are typed for (the Quanah items that take stars: Dawn 140, Libae, Pitched
+// and Dawn 160, Pitched and Arcane 200, Eternal 250), and the stars (0→1 … 21→22).
+export const QUANAH_SF_LEVELS = ["140", "160", "200", "250"] as const;
+export const QUANAH_SF_STARS = 22;
+const qAmount = z.number().min(0).max(1e15).nullable();
+const rateRow = z.strictObject({ exp: qAmount, crystals: qAmount, gold: qAmount, silver: qAmount, grindstones: qAmount, mapae: qAmount, hexa: qAmount });
+const bossRow = z.strictObject({ tickets: z.number().int().min(0).max(10), runsPerDrop: z.number().min(1).max(1e6), seconds: z.number().int().min(1).max(36_000).nullable() });
+const sfRow = z.array(z.number().min(0).max(1e9).nullable()).length(QUANAH_SF_STARS);
+export const quanahSettingsInput = z.strictObject({
+  rates: z.strictObject({ proving: rateRow, levelSim: rateRow, fragSim: rateRow, advanced: rateRow }),
+  bosses: z.strictObject(Object.fromEntries(QUANAH_BOSSES.map((b) => [b, bossRow])) as Record<QuanahBoss, typeof bossRow>),
+  mapaePerStarRun: z.number().min(0).max(1000), // Mapae Fragments a Normal Malefic Star run
+  grindstonesPerRing: z.number().int().min(0).max(1000), // to take a ring from Lv. 4 to Lv. 5
+  safeguardEasyEternals: z.boolean(), // the Eternal hat, top, bottom and shoulder: Safeguarded too (4-4-4-4)
+  sf: z.strictObject({ "140": sfRow, "160": sfRow, "200": sfRow, "250": sfRow, mapae: sfRow }), // Crystals a tap (the Mapae: Mapae Fragments)
+  cube: z.number().min(0).max(1e9), // Crystals a potential roll (like a Bright Cube)
+  flame: z.number().min(0).max(1e9), // Crystals a flame
+  mapaeRoll: z.number().min(0).max(1e9), // Mapae Fragments a Mapae potential roll
+});
+export type QuanahSettingsInput = z.infer<typeof quanahSettingsInput>;
+const noRate = { exp: null, crystals: null, gold: null, silver: null, grindstones: null, mapae: null, hexa: null };
+const boss = (tickets: number, runsPerDrop: number) => ({ tickets, runsPerDrop, seconds: null });
+// The starting figures (tempdata/v61/PLANNING.md): the owner's (HEXA fragments ~500 / ~900 / ~100 an hour; ~10
+// Gold tickets an hour; each boss's tickets and runs per drop; a cube 20, a flame 10, a Mapae roll 2;
+// Grindstones 20 for both rings) and Shapaz and Dormi's ~1.5 h Advanced Field 3 test (Crystals, Silver
+// tickets, Mapae Fragments an hour); the Star Force costs, EXP and run times empty until typed.
+export const QUANAH_SETTINGS_DEFAULTS: QuanahSettingsInput = {
+  rates: {
+    proving: { ...noRate },
+    levelSim: { ...noRate, hexa: 500 },
+    fragSim: { ...noRate, hexa: 900 },
+    advanced: { ...noRate, crystals: 3568, gold: 10, silver: 29, mapae: 59, hexa: 100 },
+  },
+  bosses: {
+    normalStar: boss(1, 100),
+    hardLotus: boss(2, 200), hardDamien: boss(2, 200), hardLucid: boss(2, 200), hardWill: boss(2, 200), chaosGloom: boss(2, 200), hardVerus: boss(2, 200), hardDarknell: boss(2, 200),
+    extremeKalos: boss(1, 15), extremeLotus: boss(1, 100), extremeBlackMage: boss(2, 50), chosenSeren: boss(1, 100),
+  },
+  mapaePerStarRun: 3,
+  grindstonesPerRing: 10,
+  safeguardEasyEternals: false,
+  sf: { "140": Array(QUANAH_SF_STARS).fill(null), "160": Array(QUANAH_SF_STARS).fill(null), "200": Array(QUANAH_SF_STARS).fill(null), "250": Array(QUANAH_SF_STARS).fill(null), mapae: Array(QUANAH_SF_STARS).fill(null) },
+  cube: 20,
+  flame: 10,
+  mapaeRoll: 2,
+};
+// The Progress page's typed figures: the tickets on hand, the orbs used (of 6), 18/18's hours (~14), and the
+// Dimensional Skills (a side goal: ATT%, Crit DMG%, Drop Rate%, and two more by name, each Lv. 0–10).
+export const QUANAH_ORBS = 6;
+export const quanahProgressInput = z.strictObject({
+  gold: z.number().int().min(0).max(1e6),
+  silver: z.number().int().min(0).max(1e6),
+  orbs: z.number().int().min(0).max(QUANAH_ORBS),
+  skillHours: z.number().min(0).max(10_000),
+  dims: z.array(z.strictObject({ name: z.string().trim().max(40), level: z.number().int().min(0).max(10) })).length(5),
+});
+export type QuanahProgressInput = z.infer<typeof quanahProgressInput>;
+export const QUANAH_PROGRESS_DEFAULTS: QuanahProgressInput = {
+  gold: 0,
+  silver: 0,
+  orbs: 0,
+  skillHours: 14,
+  dims: [{ name: "ATT%", level: 0 }, { name: "Crit DMG%", level: 0 }, { name: "Drop Rate%", level: 0 }, { name: "", level: 0 }, { name: "", level: 0 }],
+};

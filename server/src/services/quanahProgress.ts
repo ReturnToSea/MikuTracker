@@ -1,0 +1,199 @@
+import { HEXA_DEFAULTS, type HexaInput, hexaInput, QUANAH_PROGRESS_DEFAULTS, QUANAH_SETTINGS_DEFAULTS, QUANAH_SF_LEVELS, type QuanahProgressInput, quanahProgressInput, type QuanahSettingsInput, quanahSettingsInput, STAT_VALUE_DEFAULTS } from "@miku/shared";
+import { levelCost } from "../calc/hexa";
+import { allQuanahItems, countLines, type QuanahDef } from "../calc/quanah";
+import { type PlanInput, type PlanItem, type PlanSection, plan90, quanahPlan, type RollChances, type StarRun } from "../calc/quanahPlan";
+import { type Preset, rows, simulate, taps } from "../calc/starForce";
+import { db } from "../db";
+import { hexaJob } from "../gameFigures/hexa";
+import { potentialOptions } from "../gameFigures/potential";
+import { HttpError } from "../http";
+import { type HexaBoard, hexaBoardFor } from "./hexa";
+import { quanahBoard } from "./quanah";
+import { overlay, parseSaved, readJson } from "./saved";
+
+// Quanah's HEXA tab, Settings and Progress page (v6.1.0).
+
+// ── Settings: one set per owner (the defaults until saved; a saved set missing a newer field takes its default) ──
+export async function quanahSettings(ownerId: string): Promise<QuanahSettingsInput> {
+  const row = await db().quanahSettings.findUnique({ where: { ownerId } });
+  const v = quanahSettingsInput.safeParse(overlay(QUANAH_SETTINGS_DEFAULTS, readJson(row?.data)));
+  return v.success ? v.data : structuredClone(QUANAH_SETTINGS_DEFAULTS);
+}
+export async function saveQuanahSettings(ownerId: string, input: QuanahSettingsInput) {
+  const data = JSON.stringify(input);
+  await db().quanahSettings.upsert({ where: { ownerId }, create: { ownerId, data }, update: { data } });
+}
+
+async function character(ownerId: string) {
+  const c = await db().quanahCharacter.findUnique({ where: { ownerId } });
+  if (!c) throw new HttpError(404, "Make your Quanah character first");
+  return c;
+}
+
+// ── HEXA: the HEXA page for the Quanah character (its level and class; the stat values' defaults: it has no
+// Stats page). Its fragment calculator counts owned and per hour of farming (the input's per-day box is per hour
+// here), so "how long" comes out in hours. ──
+async function quanahHexaInput(ownerId: string): Promise<HexaInput> {
+  const row = await db().quanahHexa.findUnique({ where: { ownerId } });
+  return parseSaved(row?.data, hexaInput) ?? structuredClone(HEXA_DEFAULTS);
+}
+export async function quanahHexaBoard(ownerId: string): Promise<HexaBoard> {
+  const c = await character(ownerId);
+  const input = await quanahHexaInput(ownerId);
+  return hexaBoardFor({ job: c.job, level: c.level }, { ...input, erdaRequest: false, dungeon: "none" }, STAT_VALUE_DEFAULTS);
+}
+export async function saveQuanahHexa(ownerId: string, input: HexaInput) {
+  await character(ownerId);
+  const data = JSON.stringify(input);
+  await db().quanahHexa.upsert({ where: { ownerId }, create: { ownerId, data }, update: { data } });
+}
+
+// ── what's typed on the Progress page ──
+async function progressInput(ownerId: string): Promise<QuanahProgressInput> {
+  const row = await db().quanahProgress.findUnique({ where: { ownerId } });
+  return parseSaved(row?.data, quanahProgressInput) ?? structuredClone(QUANAH_PROGRESS_DEFAULTS);
+}
+export async function saveQuanahProgress(ownerId: string, input: QuanahProgressInput) {
+  await character(ownerId);
+  const data = JSON.stringify(input);
+  await db().quanahProgress.upsert({ where: { ownerId }, create: { ownerId, data }, update: { data } });
+}
+
+// ── the plan's input ──
+// The Star Force cost column for an item's level: its own, or the nearest typed level at or below it.
+export function sfColumn(level: number): (typeof QUANAH_SF_LEVELS)[number] {
+  const levels = QUANAH_SF_LEVELS.map(Number);
+  const at = levels.filter((l) => l <= level).at(-1) ?? levels[0]!;
+  return String(at) as (typeof QUANAH_SF_LEVELS)[number];
+}
+// How each kind is starred (the owner): Pitched and the Eternal gloves, cape and shoes Safeguarded with Modes
+// 4-4-4-4 (spares are hard to get), the Eternal hat, top, bottom and shoulder too when the Settings say so;
+// Libae, the Mapae, Arcane and Dawn the cheapest per star (infinite or easy spares).
+export function presetOf(key: string, s: QuanahSettingsInput): Preset {
+  if (key.startsWith("pitched-") || ["eternal-gloves", "eternal-cape", "eternal-shoes"].includes(key)) return "4444";
+  if (["eternal-hat", "eternal-top", "eternal-bottom", "eternal-shoulder"].includes(key)) return s.safeguardEasyEternals ? "4444" : null;
+  return null;
+}
+// Star Force from `from` to `to` in Quanah's costs (null: a cost not typed for a star the run can tap: its
+// stars from where a boom can drop to, 12★, or from `from` if lower, up to `to`).
+const SF_RUNS = 400;
+export function starRun(level: number, from: number, to: number, costs: readonly (number | null)[], preset: Preset, seed: number): StarRun | null {
+  if (to <= from) return { avg: 0, sample: () => 0 };
+  for (let star = Math.min(from, 12); star < to; star++) if (costs[star] === null || costs[star] === undefined) return null;
+  const o = { events: [] as const, mvp: "none" as const, tapCost: (star: number) => costs[star] ?? 0 };
+  const list = taps(level, to, o, 0, preset);
+  const path = rows(list, from, to, o, () => 0);
+  const avg = path.reduce((a, r) => a + r.tap.avgCost, 0);
+  let sims: Float64Array | null = null;
+  return {
+    avg,
+    sample: (rnd) => {
+      sims ??= simulate(list, path, to, 0, SF_RUNS, seed).costs;
+      return sims[Math.floor(rnd() * SF_RUNS)]!;
+    },
+  };
+}
+// A roll's chances at Legendary of 2 or 3 lines that count and of 2 prime (each line its own options and chances).
+export function rollChances(def: QuanahDef, job: string, wseBoss: boolean): RollChances | null {
+  if (!def.potential) return null;
+  const leg = potentialOptions(def.potential, def.level).legendary;
+  if (!leg) return null;
+  const first = new Set(leg[0]!.map((o) => o.line));
+  const top = { legendary: first, top: new Set(leg.flat().map((o) => o.line)) };
+  // each line: the chance it counts, and that it's prime
+  const per = leg.map((line) => {
+    let count = 0;
+    let prime = 0;
+    for (const o of line) {
+      const c = countLines(def.rule, [o.line], job, top, wseBoss);
+      if (c.lines) count += o.chance / 100;
+      if (c.prime) prime += o.chance / 100;
+    }
+    return { count: Math.min(1, count), prime: Math.min(1, prime) };
+  });
+  // the chance of at least n of the 3 (each line on its own)
+  const atLeast = (n: number, pick: (x: { count: number; prime: number }) => number) => {
+    let dist = [1, 0, 0, 0];
+    for (const l of per) {
+      const q = pick(l);
+      const next = [0, 0, 0, 0];
+      dist.forEach((p, k) => {
+        next[k]! += p * (1 - q);
+        if (k < 3) next[k + 1]! += p * q;
+      });
+      dist = next;
+    }
+    return dist.slice(n).reduce((a, b) => a + b, 0);
+  };
+  return { lines2: atLeast(2, (l) => l.count), lines3: atLeast(3, (l) => l.count), prime2: atLeast(2, (l) => l.prime) };
+}
+
+export interface QuanahProgressBoard {
+  progress: QuanahProgressInput;
+  sections: (PlanSection & { total: number | null })[];
+  overall: { total: number | null; left: number | null; p90: number | null };
+}
+
+export async function quanahProgressBoard(ownerId: string): Promise<QuanahProgressBoard> {
+  const c = await character(ownerId);
+  const [board, settings, progress, hexa] = await Promise.all([quanahBoard(ownerId), quanahSettings(ownerId), progressInput(ownerId), quanahHexaBoard(ownerId)]);
+  const views = new Map(board.sections.flatMap((s) => s.groups.flatMap((g) => g.items)).map((i) => [i.key, i]));
+  const saved = Object.fromEntries([...views].map(([k, v]) => [k, v.saved]));
+  const defs = allQuanahItems(c.job, saved);
+  const item = (def: QuanahDef, fresh: boolean, i: number): PlanItem => {
+    const v = views.get(def.key);
+    const sv = fresh ? undefined : v?.saved;
+    const level = def.level;
+    const costs = def.key === "mapae" ? settings.sf.mapae : settings.sf[sfColumn(level)];
+    const stars = sv?.have ? sv.stars : 0;
+    // (each run worked out once: the 90%'s simulated players all draw from it)
+    const runsKept = new Map<string, StarRun | null>();
+    return {
+      key: def.key,
+      name: def.name,
+      have: Boolean(sv?.have),
+      stars,
+      rank: sv?.have ? (sv.potential?.rank ?? null) : null,
+      lines: fresh ? 0 : (v?.lines.lines ?? 0),
+      prime: fresh ? 0 : (v?.lines.prime ?? 0),
+      rolls: rollChances(def, c.job, c.wseBoss),
+      sf: (from, to) => {
+        if (def.starMax === 0) return null;
+        const t = Math.min(to, def.starMax);
+        const k = `${from}-${t}`;
+        if (!runsKept.has(k)) runsKept.set(k, starRun(level, from, t, costs, presetOf(def.key, settings), 1000 + i));
+        return runsKept.get(k)!;
+      },
+      sfMax: def.starMax,
+      ring: def.ring ? (sv?.ring ?? 0) : undefined,
+    };
+  };
+  const job = hexaJob(c.job);
+  const janusT = job?.nodes.find((n) => n.key === "janus")?.costs;
+  const hecateT = job?.nodes.find((n) => n.key === "hecate")?.costs;
+  const cur = hexa.input.current;
+  const fragsTo20 = (t: typeof janusT, from: number) => (t ? levelCost(t, Math.min(from, 20), 20).frags : 0);
+  const janusFrags = fragsTo20(janusT, cur.janus);
+  const hecateFrags = fragsTo20(hecateT, cur.hecate);
+  const needed = hexa.known ? hexa.fragments.needed : 0;
+  const invested = hexa.known ? hexa.invested.frags : 0;
+  const skillPieces = ["libae-hat", "libae-top", "libae-bottom", "libae-shoes", "libae-gloves", "libae-cape"];
+  const input = (fresh: boolean): PlanInput => ({
+    level: fresh ? 260 : c.level,
+    items: Object.fromEntries(defs.map((d, i) => [d.key, item(d, fresh, i)])),
+    show: { arcane: c.arcane, dawn: c.dawn },
+    build: { have: fresh ? 0 : (board.build?.have ?? 0), total: 18 },
+    jewels: fresh ? 0 : skillPieces.reduce((a, k) => a + (views.get(k)?.saved.jewels ?? 0), 0),
+    hexa: fresh
+      ? { janus: 0, hecate: 0, janusFrags: fragsTo20(janusT, 0), hecateFrags: fragsTo20(hecateT, 0), restFrags: Math.max(0, invested + needed - fragsTo20(janusT, 0) - fragsTo20(hecateT, 0)), wantedShare: 0 }
+      : { janus: cur.janus, hecate: cur.hecate, janusFrags, hecateFrags, restFrags: Math.max(0, needed - janusFrags - hecateFrags), wantedShare: invested + needed > 0 ? invested / (invested + needed) : 1 },
+    progress: fresh ? { ...progress, gold: 0, silver: 0, orbs: 0 } : progress,
+    settings,
+  });
+  const now = input(false);
+  const plan = quanahPlan(now);
+  const start = quanahPlan(input(true), 1);
+  const sections = plan.map((s, i) => ({ ...s, total: start[i]!.left }));
+  const known = (xs: (number | null)[]) => (xs.some((x) => x === null) ? null : (xs as number[]).reduce((a, b) => a + b, 0));
+  return { progress, sections, overall: { total: known(sections.map((s) => s.total)), left: known(sections.map((s) => s.left)), p90: plan90(now) } };
+}

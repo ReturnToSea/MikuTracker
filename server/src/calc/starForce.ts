@@ -9,6 +9,9 @@ import { boomDropTo, MODES, MVP_DISCOUNT, MVP_UP_TO, type MvpTier, PLUS_ONE_UP_T
 export interface SfOptions {
   events: readonly SfEvent[];
   mvp: MvpTier;
+  // v6.1.0: a tap's cost at each star in place of the meso formula (Quanah's Crystals, typed in its Settings);
+  // the modes' multipliers and Safeguard apply to it the same way
+  tapCost?: (star: number) => number;
 }
 // An item's fixed modes (its checkboxes): "1144" = Mode 1 up to 20★, then Mode 4 for 20→22★ (no
 // Safeguard); "4444" = Safeguard on 15→18★, Mode 4 for 18→22★. Null: the cheapest per star.
@@ -41,7 +44,7 @@ export interface Choice {
 export function choices(star: number, level: number, o: SfOptions): Choice[] {
   const has = (e: SfEvent) => o.events.includes(e);
   const discount = (has("thirtyOff") ? 0.7 : 1) * (star <= MVP_UP_TO ? 1 - MVP_DISCOUNT[o.mvp] : 1);
-  const base = tapCost(star, level);
+  const base = o.tapCost ? o.tapCost(star) : tapCost(star, level);
   if (has("fiveTenFifteen") && (star === 5 || star === 10 || star === 15)) return [{ pick: "—", cost: Math.round(base * discount), success: 1, boom: 0 }];
   // (used on the modes' stars, 15–21★, all within the reduction's reach: up to 21★)
   const fewer = has("fewerBooms") ? 0.7 : 1;

@@ -131,7 +131,8 @@ export async function saveQuanahCharacter(ownerId: string, input: QuanahCharacte
 // Deleting the Quanah character takes its gear with it.
 export async function deleteQuanahCharacter(ownerId: string) {
   if (!(await character(ownerId))) throw new HttpError(404, "There's no Quanah character");
-  await db().$transaction([db().quanahItem.deleteMany({ where: { ownerId } }), db().quanahCharacter.delete({ where: { ownerId } })]);
+  // (its HEXA plan and the Progress page's figures go with it; Settings stay: they're the owner's, v6.1.0)
+  await db().$transaction([db().quanahItem.deleteMany({ where: { ownerId } }), db().quanahHexa.deleteMany({ where: { ownerId } }), db().quanahProgress.deleteMany({ where: { ownerId } }), db().quanahCharacter.delete({ where: { ownerId } })]);
 }
 
 // The item as the character's class has it, from every item it can have (the Arcane and Dawn items

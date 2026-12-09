@@ -35,7 +35,7 @@ export const TOP_TABS: Tab[] = [
 ];
 export const BOTTOM_TABS: Tab[] = [
   // v6.0.0: event mode (its own rail, below)
-  { path: "/event/quanah/gear", label: "Event", icon: <EventIcon /> },
+  { path: "/event/quanah/progress", label: "Event", icon: <EventIcon /> },
   { path: "/exp-table", label: "EXP table", icon: <TableIcon /> },
   { path: "/themes", label: "Themes", icon: <ThemesIcon /> },
 ];
@@ -90,7 +90,19 @@ const entry = (t: Tab) => (t.pages ? <Group key={t.path} t={{ ...t, pages: t.pag
 
 // v6.0.0: event mode (any address under /event): the normal tabs give way to a group per event (Quanah
 // only for now, its pages as they're built: no placeholders), Themes, and Back to the normal app.
-export const EVENT_TABS: Tab[] = [{ path: "/event/quanah", label: "Quanah", icon: <EventIcon />, pages: [{ path: "/event/quanah/gear", label: "Gear" }] }];
+export const EVENT_TABS: Tab[] = [
+  {
+    path: "/event/quanah",
+    label: "Quanah",
+    icon: <EventIcon />,
+    pages: [
+      { path: "/event/quanah/progress", label: "Progress" },
+      { path: "/event/quanah/gear", label: "Gear" },
+      { path: "/event/quanah/hexa", label: "HEXA" },
+      { path: "/event/quanah/settings", label: "Settings" },
+    ],
+  },
+];
 export const EVENT_BOTTOM: Tab[] = [
   { path: "/event/themes", label: "Themes", icon: <ThemesIcon /> },
   { path: "/", label: "Back", icon: <BackIcon /> },

@@ -1,11 +1,11 @@
-import { type AddCharacterInput, type BossPlanInput, type PitchedClearInput, type PitchedDropInput, type PitchedItemInput, type QuanahCharacterInput, type QuanahItemInput, countedValues, type CustomTaskInput, type FamiliarInput, type StatsInput, type GearDetailsInput, type GearInput, type HexaInput, type SettingsInput, type StatsTryInput, type StatValuesTyped, type SymbolInput } from "@miku/shared";
+import { type AddCharacterInput, type BossPlanInput, type PitchedClearInput, type PitchedDropInput, type PitchedItemInput, type QuanahCharacterInput, type QuanahItemInput, type QuanahProgressInput, type QuanahSettingsInput, countedValues, type CustomTaskInput, type FamiliarInput, type StatsInput, type GearDetailsInput, type GearInput, type HexaInput, type SettingsInput, type StatsTryInput, type StatValuesTyped, type SymbolInput } from "@miku/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { withTick } from "../lib/bosses";
 import { customNumber, withTaskDone } from "../lib/checklist";
 import { detailsAfter, withGear } from "../lib/gear";
 import { api } from "./client";
-import type { PitchedGrid, PitchedLogView, BossBoard, CharacterList, ChecklistBoard, DetailOptions, FamiliarBoard, StatsBoard, FlameGraph, FlamesBoard, GearBoard, HexaBoard, HexaTabs, PotentialBoard, PotentialGraph, StarForceBoard, UpgradesBoard, StarForceDetail, SymbolsBoard, CharacterView, ExpTableView, ProgressView, RefreshStatus, SearchResult, SettingsView, ThemeArt, QuanahBoard, QuanahItemOptions } from "./types";
+import type { PitchedGrid, PitchedLogView, BossBoard, CharacterList, ChecklistBoard, DetailOptions, FamiliarBoard, StatsBoard, FlameGraph, FlamesBoard, GearBoard, HexaBoard, HexaTabs, PotentialBoard, PotentialGraph, StarForceBoard, UpgradesBoard, StarForceDetail, SymbolsBoard, CharacterView, ExpTableView, ProgressView, RefreshStatus, SearchResult, SettingsView, ThemeArt, QuanahBoard, QuanahItemOptions, QuanahProgressBoard } from "./types";
 
 export const keys = {
   settings: ["settings"],
@@ -35,6 +35,9 @@ export const keys = {
   pitchedLog: (id: number) => ["pitched", "log", id],
   quanah: ["quanah"],
   quanahOptions: (key: string, query: string) => ["quanah", "options", key, query],
+  quanahHexa: ["quanah", "hexa"],
+  quanahSettings: ["quanah", "settings"],
+  quanahProgress: ["quanah", "progress"],
 } as const;
 // What a character's stat values are worked out from (v4.1.0): its Stats page and HEXA levels; a change
 // there changes the gear pages' numbers.
@@ -300,14 +303,15 @@ export const useHexa = (id: number | undefined) => useQuery({ queryKey: keys.hex
 // them could bring back an older input).
 // (`also`: other boards worked out from it, reloaded with it)
 // Stryker disable next-line ArrayDeclaration: reloading a board no page has asked for changes nothing
-function useSaveBoard<I, B extends { input: I }>(id: number | undefined, key: (id: number) => readonly unknown[], path: string, also: (id: number) => (readonly unknown[])[] = () => []) {
+// (`url`: where it's saved, for a board that isn't a roster character's: the Quanah character's HEXA, v6.1.0)
+function useSaveBoard<I, B extends { input: I }>(id: number | undefined, key: (id: number) => readonly unknown[], path: string, also: (id: number) => (readonly unknown[])[] = () => [], url: (id: number) => string = (i) => `/${path}/${i}`) {
   const qc = useQueryClient();
   // the change being saved last, and whose (each save carries its character: one queued while another tab
   // is picked still goes to its own; a change on another tab is never made to it)
   const latest = useRef<{ id: number; input: I } | null>(null);
   const save = useMutation({
     scope: { id: path },
-    mutationFn: (v: { id: number; input: I }) => api<void>(`/${path}/${v.id}`, { method: "PUT", body: v.input }),
+    mutationFn: (v: { id: number; input: I }) => api<void>(url(v.id), { method: "PUT", body: v.input }),
     onSettled: (_data, _error, v) => {
       if (latest.current !== v) return;
       latest.current = null;
@@ -414,3 +418,35 @@ export function useSaveQuanahCharacter() {
 }
 export const useDeleteQuanahCharacter = () => useQuanahChange((_: void) => api<void>("/quanah/character", { method: "DELETE" }));
 export const useSaveQuanahItem = () => useQuanahChange(({ key, item }: { key: string; item: QuanahItemInput }) => api<void>(`/quanah/items/${key}`, { method: "PUT", body: item }));
+
+// ── v6.1.0: Quanah's HEXA tab, Settings and Progress page. Any change loads every Quanah board again (the Progress
+// page is worked out from the Gear tab, the HEXA tab and Settings). ──
+export const useQuanahHexa = (on: boolean) => useQuery({ queryKey: keys.quanahHexa, queryFn: () => api<HexaBoard>("/quanah/hexa"), enabled: on, refetchOnWindowFocus: false });
+export const useSaveQuanahHexa = () => useSaveBoard<HexaInput, HexaBoard>(0, () => keys.quanahHexa, "quanah-hexa", () => [keys.quanahProgress], () => "/quanah/hexa");
+export const useQuanahSettings = () => useQuery({ queryKey: keys.quanahSettings, queryFn: () => api<QuanahSettingsInput>("/quanah/settings") });
+export const useQuanahProgress = (on: boolean) => useQuery({ queryKey: keys.quanahProgress, queryFn: () => api<QuanahProgressBoard>("/quanah/progress"), enabled: on });
+// Settings and the Progress page's typed figures: shown at once, saved in order, the boards loaded again.
+export function useSaveQuanahSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: { id: "quanah-settings" },
+    mutationFn: (input: QuanahSettingsInput) => api<void>("/quanah/settings", { method: "PUT", body: input }),
+    onMutate: async (input) => {
+      await qc.cancelQueries({ queryKey: keys.quanahSettings });
+      qc.setQueryData(keys.quanahSettings, input);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["quanah"] }),
+  });
+}
+export function useSaveQuanahProgress() {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: { id: "quanah-progress" },
+    mutationFn: (input: QuanahProgressInput) => api<void>("/quanah/progress", { method: "PUT", body: input }),
+    onMutate: async (input) => {
+      await qc.cancelQueries({ queryKey: keys.quanahProgress });
+      qc.setQueryData<QuanahProgressBoard>(keys.quanahProgress, (b) => b && { ...b, progress: input });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.quanahProgress }),
+  });
+}

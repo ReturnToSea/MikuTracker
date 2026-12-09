@@ -111,3 +111,16 @@ export const perWeekOf = (input: HexaInput, figures: { erdaRequest: number; dung
 export function withStatUnlocked(input: HexaInput, node: number, unlocked: boolean): HexaInput {
   return { ...input, stats: input.stats.map((x, i) => (i === node ? { ...x, unlocked } : x)) as HexaInput["stats"] };
 }
+
+// v6.1.0: the Quanah HEXA tab counts its fragments per hour of farming: when a step is ready, and how long to
+// everything wanted, in hours.
+export function readyHours(hours: number | null): string {
+  if (hours === null) return "—";
+  if (hours <= 0) return "now";
+  return `in ~${hours < 9.95 ? hours.toFixed(1) : Math.round(hours).toLocaleString("en-US")} h`;
+}
+export function formatHours(hours: number | null): string {
+  if (hours === null) return "never: nothing coming in";
+  if (hours <= 0) return "now";
+  return `≈ ${hours < 9.95 ? hours.toFixed(1) : Math.round(hours).toLocaleString("en-US")} h of farming`;
+}

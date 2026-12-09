@@ -76,7 +76,7 @@ describe("the feature tabs", () => {
   it("go to the right addresses", () => {
     fakeServer(BASE_ROUTES);
     renderWithApp(<App />);
-    expect(tabs().map((l) => l.getAttribute("href"))).toEqual(["/", "/bosses", "/pitched", "/checklist", "/symbols", "/hexa", "/familiars", "/stats", "/gear", "/event/quanah/gear", "/exp-table", "/themes"]);
+    expect(tabs().map((l) => l.getAttribute("href"))).toEqual(["/", "/bosses", "/pitched", "/checklist", "/symbols", "/hexa", "/familiars", "/stats", "/gear", "/event/quanah/progress", "/exp-table", "/themes"]);
     expect(gearPages().map((l) => l.getAttribute("href"))).toEqual(["/gear", "/gear/flames", "/gear/starforce", "/gear/potential", "/gear/upgrades"]);
   });
 

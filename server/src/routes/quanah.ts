@@ -1,7 +1,8 @@
-import { quanahCharacterInput, quanahItemInput, quanahOptionsQuery } from "@miku/shared";
+import { hexaInput, quanahCharacterInput, quanahItemInput, quanahOptionsQuery, quanahProgressInput, quanahSettingsInput } from "@miku/shared";
 import { Router } from "express";
 import { currentOwner } from "../owner";
 import { deleteQuanahCharacter, quanahBoard, quanahItemOptions, saveQuanahCharacter, saveQuanahItem } from "../services/quanah";
+import { quanahHexaBoard, quanahProgressBoard, quanahSettings, saveQuanahHexa, saveQuanahProgress, saveQuanahSettings } from "../services/quanahProgress";
 
 // Event World: Quanah (v6.0.0): the owner's Quanah character and its Gear tab.
 export const quanahRouter = Router();
@@ -26,5 +27,28 @@ quanahRouter.get("/items/:key/options", async (req, res) => {
 });
 quanahRouter.put("/items/:key", async (req, res) => {
   await saveQuanahItem(currentOwner(res), req.params.key, quanahItemInput.parse(req.body));
+  res.status(204).end();
+});
+
+// v6.1.0: the HEXA tab, Settings and the Progress page.
+quanahRouter.get("/hexa", async (_req, res) => {
+  res.json(await quanahHexaBoard(currentOwner(res)));
+});
+quanahRouter.put("/hexa", async (req, res) => {
+  await saveQuanahHexa(currentOwner(res), hexaInput.parse(req.body));
+  res.status(204).end();
+});
+quanahRouter.get("/settings", async (_req, res) => {
+  res.json(await quanahSettings(currentOwner(res)));
+});
+quanahRouter.put("/settings", async (req, res) => {
+  await saveQuanahSettings(currentOwner(res), quanahSettingsInput.parse(req.body));
+  res.status(204).end();
+});
+quanahRouter.get("/progress", async (_req, res) => {
+  res.json(await quanahProgressBoard(currentOwner(res)));
+});
+quanahRouter.put("/progress", async (req, res) => {
+  await saveQuanahProgress(currentOwner(res), quanahProgressInput.parse(req.body));
   res.status(204).end();
 });

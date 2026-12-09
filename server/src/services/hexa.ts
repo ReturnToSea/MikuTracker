@@ -1,4 +1,4 @@
-import { HEXA_DEFAULTS, HEXA_NODES, HEXA_STATS, type HexaInput, type HexaNode, type HexaStat, hexaInput } from "@miku/shared";
+import { HEXA_DEFAULTS, HEXA_NODES, HEXA_STATS, type HexaInput, type HexaNode, type HexaStat, hexaInput, type StatValuesInput } from "@miku/shared";
 import { addCost, bestStats, buildOrder, replayOrder, type Cost, coreAttAt, daysFor, fdTogether, joinRuns, levelCost, NO_COST, placeStats, priority, type PriorityRow, statExpected, statFd, statOutcomes, statSpent } from "../calc/hexa";
 import { type CoreKey, hexaDamage } from "../calc/hexaDamage";
 import { db } from "../db";
@@ -153,6 +153,12 @@ export async function hexaBoard(ownerId: string, characterId: number): Promise<H
   const c = await ownCharacter(ownerId, characterId);
   // (the saved input and the stat values, read together)
   const [input, { values }] = await Promise.all([savedInput(characterId), statValuesView(c)]);
+  return hexaBoardFor(c, input, values);
+}
+
+// One character's HEXA worked out from its class and level, what's typed and its stat values (v6.1.0: the
+// Quanah character's too, which isn't a roster character).
+export function hexaBoardFor(c: { job: string; level: number }, input: HexaInput, values: StatValuesInput): HexaBoard {
   const job = hexaJob(c.job);
   const perWeek = (input.erdaRequest ? ERDA_REQUEST_FRAGS : 0) + DUNGEON_FRAGS[input.dungeon];
   const icon = iconUrl();

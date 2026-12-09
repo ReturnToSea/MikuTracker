@@ -8,7 +8,8 @@ import { draftOf, fitPotential, flameText, groupCount, isDirty, potentialText, r
 
 // Event World: Quanah's Gear tab (v6.0.0, event mode; layout B of five mockups, tempdata/v60/mockups/):
 // the one Quanah character, then a table per section (In Quanah, Post Quanah), a row per item; a row
-// opens its editor under it. Hours, Crystals and Mapae Fragments show "—" until v6.3.0 works them out.
+// opens its editor under it. Hours, Crystals and Mapae Fragments show "—": v6.1.0 works them out by section, on
+// the Progress page (by item: still to decide, PLAN.md v6.2.0).
 
 const NEW: QuanahCharacterInput = { name: "", job: "Night Lord", level: QUANAH_LEVEL_MIN, build: "EU", arcane: false, dawn: false, wseBoss: false };
 const SUB = {
@@ -17,10 +18,10 @@ const SUB = {
 } as const;
 const DASH = "—";
 
-// The hours left and what's still needed: worked out in v6.3.0 (Settings: the costs and farm rates).
+// The hours left and what's still needed, by item: not yet (the Progress page has them by section).
 function Sums() {
   return (
-    <span className="q-sum" title="Worked out once the costs and farm rates are in (Settings, v6.3.0)">
+    <span className="q-sum" title="Not worked out by item yet: the Progress tab has the hours by section">
       <b>{DASH} h</b>
       <span>
         {DASH} <span className="muted">Crystals</span>
@@ -396,7 +397,7 @@ export function QuanahGearPage() {
               </p>
             )}
           </CharacterForm>
-          <div className="q-total" title="Each item's hours: what it still needs ÷ the farm rates (Settings, v6.3.0)">
+          <div className="q-total" title="Not worked out by item yet: the Progress tab has the hours by section">
             Total to finish <Sums />
           </div>
           {b.sections.map((s) => (

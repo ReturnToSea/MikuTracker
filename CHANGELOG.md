@@ -2,6 +2,20 @@
 
 Every version gets an entry here, the same `version` in every `package.json`, and an annotated tag `vX.Y.Z`.
 
+## v6.1.0: Quanah's Progress, HEXA and Settings tabs, and the planner (2026-12-09)
+
+- **Planned with the owner** (the picker, then mockups: D2, stacked blocks; `tempdata/v61/PLANNING.md`). What were v6.1.0–v6.3.0 merged into one (the owner: Progress needs HEXA and the hours from the start). Event mode's rail: **Progress, Gear, HEXA, Settings**; the Event tab opens Progress.
+- **The Progress tab:** % complete and the hours left by hours, the 90% (9 in 10 players done by), the level and the tickets on hand typed at the top; a bar with a stretch and tick per section; the four sections (18/18, Lv. 281, 3-2 / 3-3 farming, post-endgame) on the left, the picked one on the right as Farming / Bossing / Battlesim blocks, a line per need ("name · have / need · hours"), each linking to where it's counted; the orbs and 18/18's hours typed; Dimensional Skills (a side goal) under the sections.
+- **The planner** (`calc/quanahPlan.ts`): Star Force with Quanah's typed costs and each kind's way (Pitched and the Eternal gloves, cape and shoes Safeguarded 4-4-4-4; the easy Eternals too when ticked); potential like a Bright Cube; **the Pitched items by the faster way for each set still missing** (Normal Malefic Star's random box of 7 or each item's own boss with Silver, worked out exactly over every set), Extreme Kalos, Extreme Lotus, Extreme Black Mage and Chosen Seren; the Mapae's Fragments with extra Star runs when farming isn't enough; the levels from the EXP table. The average from the means, the 90% from 600 simulated players.
+- **The HEXA tab:** the whole HEXA page for the Quanah character, saved apart from the roster's, its fragments owned and an hour of farming (so "how long" is in hours).
+- **The Settings tab** (two tabs, numbers only, one set kept when the character is deleted): the farm rates by activity (EXP included), a row per boss (tickets, runs per drop, its time a run as m:ss), Normal Star's Mapae Fragments, the easy Eternals' Safeguard, Grindstones a ring; the costs: Star Force a tap per star for Lv. 140, 160, 200 and 250 and the Mapae, a cube 20, a flame 10, a Mapae roll 2 (typed from the game: the owner).
+- **Event mode's boxes are solid** (the owner: the art behind made them hard to read; the normal pages unchanged).
+- **Found while building, fixed, each with a test that failed on the old code:** section 3 counted Libae's Star Force from 0★ again and the rank-ups to Legendary twice (it now starts where section 2 leaves the item); the Settings boxes reset on each key pressed, and the Progress boxes sent a value twice; 9.96 h showed as "10.0 h" (also on the HEXA page), 59.6 s as "0:60".
+- **Planned:** v6.2.0, the ideal endgame targets (the owner: the Pitched items, the Eternals, weapon, secondary and emblem at 22★ where they can be, and double prime), and there the Gear tab's hours by item (still "—").
+- **The code review** ran after this version was committed (the owner, for once): its findings go to v6.1.1.
+- **A migration:** the `QuanahSettings`, `QuanahProgress` and `QuanahHexa` tables.
+- **Tests:** server (the planner worked out by hand: the box planner's choices and runs, each section's hours, the Mapae's extra runs, the 90% against 100 × ln 10; every API rule), the app's (the display functions, the three tabs, the rail), both time zones; `qa:check` gets the three tabs, the solid boxes and the narrow window. **No mutation run** (the one-time exception: one full run at the end of v6.x.x, PLAN.md).
+
 ## v6.0.0: Event World Quanah: event mode and the Quanah Gear tab (2026-12-09)
 
 - **Event mode** (planned with the owner: the picker, then mockups A–E: B, tables): an **Event** tab above the EXP table swaps the rail to the event's own (**Quanah**, its pages as they're built: **Gear** for now; **Themes**; **Back** to the normal app). Quanah is the next versions' work (v6.0.0–v6.3.0); the delayed work from v4.x and v5.x moved to v7.x.x, the old v6–v9 to v8–v11 (PLAN.md, 2026-12-09).

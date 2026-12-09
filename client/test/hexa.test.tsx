@@ -1,4 +1,4 @@
-import { HEXA_DEFAULTS, type HexaInput, type HexaStat, STAT_VALUE_DEFAULTS } from "@miku/shared";
+import { type HexaInput, STAT_VALUE_DEFAULTS } from "@miku/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { focusManager, QueryClient } from "@tanstack/react-query";
@@ -6,9 +6,9 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { useSaveStatValues } from "../src/api/hooks";
 import type { HexaBoard, HexaTabs } from "../src/api/types";
+import { BOARD, INPUT, line, row, step } from "./hexaFixtures";
 import { BASE_ROUTES, fakeServer, renderWithApp } from "./server";
 
-// A made-up board: the numbers are the server's to work out (tested there); here, what the page shows and does.
 const TABS: HexaTabs = {
   characters: [
     { id: 1, name: "RemyRabbit", job: "Ren", level: 279, avatar: null, known: true, shine: false },
@@ -17,65 +17,6 @@ const TABS: HexaTabs = {
     { id: 4, name: "Newcomer", job: "Jett", level: 270, avatar: null, known: false, shine: false },
   ],
 };
-const NODES: HexaBoard["nodes"] = [
-  ["origin", "Divided Heavens", "skill", 1],
-  ["ascent", "Heartbound Verse", "skill", 0],
-  ["mastery1", "Plum Blossom: Storm", "mastery", 0],
-  ["mastery2", "Spirit Strike", "mastery", 0],
-  ["mastery3", "Wish Unending", "mastery", 0],
-  ["mastery4", "Raining Blossoms", "mastery", 0],
-  ["boost1", "Thousand Blossom Flurry", "boost", 0],
-  ["boost2", "Soul Immeasurable", "boost", 0],
-  ["boost3", "Dancing Annihilation", "boost", 0],
-  ["boost4", "Blade of the Unbound Heart", "boost", 0],
-  ["janus", "Sol Janus", "common", 0],
-  ["hecate", "Sol Hecate", "common", 0],
-  ["common3", "Lotus Flower", "common", 0],
-].map(([key, name, group, min]) => ({ key, name, group, icon: key === "origin" ? "/item-icons/hexa/Len_1.png" : null, min, max: 30 }) as HexaBoard["nodes"][number]);
-const row = (node: string, name: string, from: number, to: number, frags: number, fd: number, total: number, days: number | null, partial = false) => ({ node, name, icon: null, from, to, cost: { erda: 3, frags }, fd, partial, total: { erda: 3, frags: total }, days, estimate: { cost: node.startsWith("stat"), fd: node.startsWith("stat") || partial } });
-const line = (stat: HexaStat | null, level: number) => ({ stat, level });
-const INPUT: HexaInput = {
-  ...structuredClone(HEXA_DEFAULTS),
-  stats: [
-    { lines: [line("att", 4), line("mainStat", 8), line("critDmg", 8)], unlocked: true },
-    { lines: [line("bossDmg", 2), line(null, 0), line(null, 0)], unlocked: true },
-    { lines: [line(null, 0), line(null, 0), line(null, 0)], unlocked: false },
-  ],
-};
-const step = (node: string, name: string, from: number, to: number, fd: number, done: boolean, days: number | null) => ({ node, name, icon: null, from, to, cost: { erda: 3, frags: 50 }, fd, estimate: { cost: node.startsWith("stat"), fd: node.startsWith("stat") }, done, days });
-const BOARD: HexaBoard = {
-  known: true,
-  input: INPUT,
-  nodes: NODES,
-  invested: { erda: 25, frags: 3000, exact: false },
-  left: { erda: 1439, frags: 38743, exact: true },
-  stats: [
-    { lines: INPUT.stats[0].lines, rank: 20, unlocked: true, needs: null, spent: { erda: 5, frags: 351.2 }, left: { erda: 0, frags: 0 }, worked: ["att", "mainStat", "critDmg"], assumed: false, fdNow: 4.86, fdToCome: 0 },
-    { lines: INPUT.stats[1].lines, rank: 2, unlocked: true, needs: null, spent: { erda: 10, frags: 220 }, left: { erda: 0, frags: 298.4 }, worked: ["bossDmg", "att", "mainStat"], assumed: true, fdNow: 0.19, fdToCome: 3.51 },
-    { lines: INPUT.stats[2].lines, rank: 0, unlocked: false, needs: null, spent: { erda: 0, frags: 0 }, left: { erda: 15, frags: 673.1 }, worked: ["ied", "att", "mainStat"], assumed: true, fdNow: 0, fdToCome: 3.87 },
-  ],
-  priority: [
-    row("mastery3", "Wish Unending", 0, 1, 50, 5.33, 50, 0),
-    row("hecate", "Sol Hecate", 0, 1, 125, 3.75, 175, 2.5),
-    row("stat2", "HEXA Stat II", 2, 20, 298, 3.51, 473, 40),
-    row("boost1", "Thousand Blossom Flurry", 1, 4, 300, 0.12, 773, null, true),
-  ],
-  fdToDesired: 89.97,
-  fragments: { perWeek: 160, needed: 38714.5, days: 1283.4 },
-  order: [
-    step("mastery3", "Wish Unending", 0, 1, 5.33, true, 0),
-    step("mastery1", "Plum Blossom: Storm", 0, 1, 2.06, false, 0),
-    step("stat1", "HEXA Stat I", 0, 20, 3.92, true, 0),
-    step("hecate", "Sol Hecate", 0, 1, 3.75, false, 2.5),
-    step("origin", "Divided Heavens", 29, 30, 1.2, false, null),
-  ],
-  icons: { stat: null, erda: "/item-icons/hexa/sol-erda.png", frags: null },
-  // (made-up figures, not the game's: the page shows and adds the server's)
-  figures: { erdaRequest: 91, dungeons: { none: 0, highMountain: 41, anglerCompany: 56, nightmareParadise: 71 } },
-  source: "MapleScouter (GMS, Heroic)",
-  attNode: null,
-};
-
 function show(board: HexaBoard = BOARD, routes: Record<string, unknown> = {}) {
   const s = fakeServer({ ...BASE_ROUTES, "GET /hexa": TABS, "GET /hexa/1": board, "PUT /hexa/1": undefined, ...routes });
   renderWithApp(<App />, "/hexa");
