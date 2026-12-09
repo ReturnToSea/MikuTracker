@@ -1,11 +1,11 @@
-import { type AddCharacterInput, type BossPlanInput, type PitchedClearInput, type PitchedDropInput, type PitchedItemInput, countedValues, type CustomTaskInput, type FamiliarInput, type StatsInput, type GearDetailsInput, type GearInput, type HexaInput, type SettingsInput, type StatsTryInput, type StatValuesTyped, type SymbolInput } from "@miku/shared";
+import { type AddCharacterInput, type BossPlanInput, type PitchedClearInput, type PitchedDropInput, type PitchedItemInput, type QuanahCharacterInput, type QuanahItemInput, countedValues, type CustomTaskInput, type FamiliarInput, type StatsInput, type GearDetailsInput, type GearInput, type HexaInput, type SettingsInput, type StatsTryInput, type StatValuesTyped, type SymbolInput } from "@miku/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { withTick } from "../lib/bosses";
 import { customNumber, withTaskDone } from "../lib/checklist";
 import { detailsAfter, withGear } from "../lib/gear";
 import { api } from "./client";
-import type { PitchedGrid, PitchedLogView, BossBoard, CharacterList, ChecklistBoard, DetailOptions, FamiliarBoard, StatsBoard, FlameGraph, FlamesBoard, GearBoard, HexaBoard, HexaTabs, PotentialBoard, PotentialGraph, StarForceBoard, UpgradesBoard, StarForceDetail, SymbolsBoard, CharacterView, ExpTableView, ProgressView, RefreshStatus, SearchResult, SettingsView, ThemeArt } from "./types";
+import type { PitchedGrid, PitchedLogView, BossBoard, CharacterList, ChecklistBoard, DetailOptions, FamiliarBoard, StatsBoard, FlameGraph, FlamesBoard, GearBoard, HexaBoard, HexaTabs, PotentialBoard, PotentialGraph, StarForceBoard, UpgradesBoard, StarForceDetail, SymbolsBoard, CharacterView, ExpTableView, ProgressView, RefreshStatus, SearchResult, SettingsView, ThemeArt, QuanahBoard, QuanahItemOptions } from "./types";
 
 export const keys = {
   settings: ["settings"],
@@ -33,6 +33,8 @@ export const keys = {
   statsTry: (id: number, sheet: string) => ["stats-try", id, sheet],
   pitched: (world: number) => ["pitched", "grid", world],
   pitchedLog: (id: number) => ["pitched", "log", id],
+  quanah: ["quanah"],
+  quanahOptions: (key: string, query: string) => ["quanah", "options", key, query],
 } as const;
 // What a character's stat values are worked out from (v4.1.0): its Stats page and HEXA levels; a change
 // there changes the gear pages' numbers.
@@ -375,3 +377,40 @@ export const useRemovePitchedDrop = () =>
 export const useAddPitchedClear = () => usePitchedChange(({ id, clear }: { id: number; clear: PitchedClearInput }) => api<void>(`/pitched/${id}/clears`, { method: "POST", body: clear }));
 export const useRemovePitchedClear = () =>
   usePitchedChange(({ id, week, boss }: { id: number; week: string; boss: string }) => api<void>(`/pitched/${id}/clears/${week}/${boss}`, { method: "DELETE" }));
+
+// ── v6.0.0: Event World Quanah ──
+// The Quanah character and its Gear tab; every change loads the board again (its counts are the server's).
+export const useQuanah = () => useQuery({ queryKey: keys.quanah, queryFn: () => api<QuanahBoard>("/quanah") });
+// What can be set on an item, with the Mapae's level or Libae's weapon's attack being typed.
+export function useQuanahOptions(key: string | null, typed: { level?: number; att?: number } = {}) {
+  const query = new URLSearchParams(Object.entries(typed).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]]))).toString();
+  return useQuery({
+    queryKey: keys.quanahOptions(key ?? "", query),
+    queryFn: () => api<QuanahItemOptions>(`/quanah/items/${key}/options${query ? `?${query}` : ""}`),
+    enabled: key !== null,
+    staleTime: Infinity,
+    // a level or attack being typed: the item's previous options until the new ones come (no "Loading…" each keystroke)
+    placeholderData: (previous, query) => (query?.queryKey[2] === key ? previous : undefined),
+  });
+}
+function useQuanahChange<I>(send: (input: I) => Promise<void>) {
+  const qc = useQueryClient();
+  // one at a time, in the order they were made
+  return useMutation({ scope: { id: "quanah" }, mutationFn: send, onSettled: () => qc.invalidateQueries({ queryKey: keys.quanah }) });
+}
+// Saving the character: shown at once (so a second button clicked before the board reloads builds on the
+// first, not on what was loaded), then the board loads again.
+export function useSaveQuanahCharacter() {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: { id: "quanah" },
+    mutationFn: (input: QuanahCharacterInput) => api<void>("/quanah/character", { method: "PUT", body: input }),
+    onMutate: async (input) => {
+      await qc.cancelQueries({ queryKey: keys.quanah });
+      qc.setQueryData<QuanahBoard>(keys.quanah, (b) => (b?.character ? { ...b, character: { ...b.character, ...input } } : b));
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.quanah }),
+  });
+}
+export const useDeleteQuanahCharacter = () => useQuanahChange((_: void) => api<void>("/quanah/character", { method: "DELETE" }));
+export const useSaveQuanahItem = () => useQuanahChange(({ key, item }: { key: string; item: QuanahItemInput }) => api<void>(`/quanah/items/${key}`, { method: "PUT", body: item }));

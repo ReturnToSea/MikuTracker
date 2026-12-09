@@ -26,3 +26,4 @@ export type { BadgeView, FamiliarBoard } from "../../../server/src/services/fami
 export type { StatsBoard } from "../../../server/src/services/stats";
 export type { PitchedColumn, PitchedGrid, PitchedLogView, PitchedOwned, PitchedRow, PitchedVersionView } from "../../../server/src/services/pitched";
 export type { PitchedWeek, WeekClear } from "../../../server/src/calc/pitched";
+export type { QuanahBoard, QuanahCharacterView, QuanahItemOptions, QuanahItemView } from "../../../server/src/services/quanah";

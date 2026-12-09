@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router";
-import { BossIcon, PitchedIcon, ChecklistIcon, FamiliarIcon, GearIcon, HexaIcon, StatsIcon, HomeIcon, SymbolIcon, TableIcon, ThemesIcon } from "./icons";
+import { BackIcon, BossIcon, PitchedIcon, ChecklistIcon, EventIcon, FamiliarIcon, GearIcon, HexaIcon, StatsIcon, HomeIcon, SymbolIcon, TableIcon, ThemesIcon } from "./icons";
 
 export interface Tab {
   path: string;
@@ -34,6 +34,8 @@ export const TOP_TABS: Tab[] = [
   },
 ];
 export const BOTTOM_TABS: Tab[] = [
+  // v6.0.0: event mode (its own rail, below)
+  { path: "/event/quanah/gear", label: "Event", icon: <EventIcon /> },
   { path: "/exp-table", label: "EXP table", icon: <TableIcon /> },
   { path: "/themes", label: "Themes", icon: <ThemesIcon /> },
 ];
@@ -86,7 +88,27 @@ function Group({ t }: { t: Tab & { pages: NonNullable<Tab["pages"]> } }) {
 
 const entry = (t: Tab) => (t.pages ? <Group key={t.path} t={{ ...t, pages: t.pages }} /> : link(t));
 
+// v6.0.0: event mode (any address under /event): the normal tabs give way to a group per event (Quanah
+// only for now, its pages as they're built: no placeholders), Themes, and Back to the normal app.
+export const EVENT_TABS: Tab[] = [{ path: "/event/quanah", label: "Quanah", icon: <EventIcon />, pages: [{ path: "/event/quanah/gear", label: "Gear" }] }];
+export const EVENT_BOTTOM: Tab[] = [
+  { path: "/event/themes", label: "Themes", icon: <ThemesIcon /> },
+  { path: "/", label: "Back", icon: <BackIcon /> },
+];
+export const inEvent = (pathname: string) => pathname === "/event" || pathname.startsWith("/event/");
+
 export function Rail() {
+  const { pathname } = useLocation();
+  if (inEvent(pathname)) {
+    return (
+      <nav className="rail event" aria-label="Event">
+        <div className="rail-brand" title="MikuTracker" />
+        {EVENT_TABS.map(entry)}
+        <div className="rail-spacer" />
+        {EVENT_BOTTOM.map(link)}
+      </nav>
+    );
+  }
   return (
     <nav className="rail" aria-label="Features">
       <div className="rail-brand" title="MikuTracker" />

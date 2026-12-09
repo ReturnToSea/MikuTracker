@@ -114,3 +114,16 @@ export const ThemesIcon = () => (
     <circle cx="14.5" cy="7.5" r="1.2" fill="currentColor" />
   </svg>
 );
+
+// v6.0.0: event mode (a star) and the way back.
+export const EventIcon = () => (
+  <svg {...common}>
+    <path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z" />
+  </svg>
+);
+export const BackIcon = () => (
+  <svg {...common}>
+    <path d="M15 18l-6-6 6-6" />
+    <path d="M9 12h12" />
+  </svg>
+);

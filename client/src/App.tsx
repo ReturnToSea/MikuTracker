@@ -17,6 +17,7 @@ import { StarForcePage } from "./pages/StarForcePage";
 import { GearPage } from "./pages/GearPage";
 import { TbdPage } from "./pages/TbdPage";
 import { ThemesPage } from "./pages/ThemesPage";
+import { QuanahGearPage } from "./pages/QuanahGearPage";
 
 export function App() {
   return (
@@ -42,6 +43,10 @@ export function App() {
             <Route path="/tbd/:n" element={<TbdPage />} />
             <Route path="/exp-table" element={<ExpTablePage />} />
             <Route path="/themes" element={<ThemesPage />} />
+            <Route path="/event/quanah/gear" element={<QuanahGearPage />} />
+            <Route path="/event/themes" element={<ThemesPage />} />
+            <Route path="/event/*" element={<Navigate to="/event/quanah/gear" replace />} />
+            <Route path="/event" element={<Navigate to="/event/quanah/gear" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>

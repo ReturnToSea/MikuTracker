@@ -1544,6 +1544,93 @@ try {
     check("API", `${what}: ${status}`, r.status === status, `${r.status} ${JSON.stringify(r.json)}`);
   }
 
+  // ---------- event mode: Quanah's Gear tab (v6.0.0) ----------
+  await go("/");
+  const railTabs = await page.locator(".rail > a.tab").allInnerTexts();
+  check("Event", "the Event tab sits in the rail's bottom group, above the EXP table", railTabs.map((t) => t.trim()).slice(-3).join() === "Event,EXP table,Themes", railTabs.join());
+  await page.locator(".rail a", { hasText: "Event" }).first().click();
+  await page.waitForURL("**/event/quanah/gear");
+  await settle();
+  const evRail = page.getByRole("navigation", { name: "Event" });
+  check("Event", "Event opens Quanah's Gear tab, and the rail swaps: Quanah (Gear only so far), Themes, Back; the normal tabs gone", (await evRail.locator("a").allInnerTexts()).map((t) => t.replace("▾", "").trim()).join() === "Quanah,Gear,Themes,Back" && (await page.getByRole("navigation", { name: "Features" }).count()) === 0 && (await text("h1")) === "Quanah Gear");
+  const make = page.getByRole("button", { name: "Make my Quanah character" });
+  check("Quanah", "no character yet: a form to make one, its button off until a name is typed", (await make.isDisabled()) && (await page.getByLabel("Level").inputValue()) === "260");
+  await page.getByLabel("Name").fill("QuanahLeek");
+  await page.getByLabel("Class").selectOption("Night Lord");
+  await page.getByLabel("Level").fill("276");
+  await make.click();
+  await page.getByRole("region", { name: "In Quanah" }).waitFor();
+  await settle();
+  const grp = (title) => page.locator("tr.grp").filter({ hasText: new RegExp(`^\\s*${title}`) });
+  const rowOf = (name) => page.locator("tr.item", { has: page.getByRole("button", { name, exact: true }) });
+  const rowsIn = (section) => page.getByRole("region", { name: section }).locator("tr.item");
+  const inNames = await rowsIn("In Quanah").locator(".link-btn").allInnerTexts();
+  check("Quanah", "In Quanah lists Libae's 8, the class's Princess No secondary and Gold emblem, the 10 Pitched in its versions, the Mapae and the 2 rings", inNames.length === 8 + 2 + 10 + 1 + 2 && inNames.includes("Princess No's Charm") && inNames.includes("Gold Maple Leaf Emblem") && inNames.includes("Cursed Yellow Spellbook") && inNames.includes("Mitra's Rage: Thief") && inNames.includes("Inspector's Mapae"), inNames.join(", "));
+  const postNames = await rowsIn("Post Quanah").locator(".link-btn").allInnerTexts();
+  check("Quanah", "Post Quanah lists the 7 Eternal pieces and an Arcane claw", postNames.join() === "Eternal Thief Bandana,Eternal Thief Shirt,Eternal Thief Pants,Eternal Thief Shoulder,Eternal Thief Gloves,Eternal Thief Cape,Eternal Thief Shoes,Arcane Umbra Guards", postNames.join(", "));
+  check("Quanah", "hours, Crystals and Mapae Fragments show — until worked out (v6.3.0)", /Total to finish\s*— h\s*— Crystals\s*— Mapae Fragments/.test(await text(".q-total")) && (await rowOf("Libae's Supercharged Hat").locator("td").last().innerText()) === "—");
+  check("Quanah", "the counts start at nothing (0 / 8 at 22★ 3L, 0 / 10 obtained, 0 / 18 lines)", /0 \/ 8 at 22★ 3L/.test(await grp("Libae").innerText()) && /0 \/ 10 obtained/.test(await grp("Pitched").innerText()) && /EU build: 0 \/ 18 lines/.test(await text(".q-buildline")));
+  await page.getByRole("button", { name: "Libae's Supercharged Hat", exact: true }).click();
+  const ed = page.locator(".q-ed");
+  await ed.getByLabel("Line 1", { exact: true }).waitFor().catch(() => {});
+  await ed.getByLabel("Obtained").check();
+  await ed.getByRole("button", { name: "22 stars", exact: true }).click();
+  await ed.getByLabel("Rank").selectOption("legendary");
+  await ed.getByLabel("Line 1", { exact: true }).selectOption("LUK +13%");
+  await ed.getByLabel("Line 2", { exact: true }).selectOption("LUK +10%");
+  await ed.getByLabel("Line 3", { exact: true }).selectOption("Skill Cooldown -2 sec");
+  await ed.getByRole("button", { name: "LUK tier 6", exact: true }).click();
+  await ed.getByLabel("Skill line 1").selectOption("Registry");
+  await ed.getByLabel("Skill line 2").selectOption("White Hole");
+  await ed.getByLabel("Skill line 3").selectOption("Dimensional Leap");
+  await ed.getByLabel("Max-level jewels").selectOption("3");
+  check("Quanah", "the editor marks unsaved changes", /Unsaved changes/.test(await ed.innerText()));
+  await ed.getByRole("button", { name: "Save" }).click();
+  await settle(800);
+  await go("/event/quanah/gear");
+  await page.getByRole("region", { name: "In Quanah" }).waitFor();
+  const hatRow = (await rowOf("Libae's Supercharged Hat").innerText()).replace(/\s+/g, " ");
+  check("Quanah", "saved and kept after reloading: 22 / 30, three lines that count (a hat's cooldown line too), flame score 54 / 240, its skill lines, 3 / 3 jewels", /22 \/ 30/.test(hatRow) && (await rowOf("Libae's Supercharged Hat").locator(".dots span:not(.off)").count()) === 3 && /54 \/ 240/.test(hatRow) && /Registry/.test(hatRow) && /3 \/ 3/.test(hatRow), hatRow);
+  check("Quanah", "the counts follow: 1 / 8 at 22★ 3L, EU build 3 / 18 lines", /1 \/ 8 at 22★ 3L/.test(await grp("Libae").innerText()) && /EU build: 3 \/ 18 lines/.test(await text(".q-buildline")));
+  await page.getByRole("button", { name: "Ring of Restraint", exact: true }).click();
+  await page.getByRole("group", { name: "Ring level" }).getByRole("button", { name: "Lv. 5" }).click();
+  await page.locator(".q-ed").getByRole("button", { name: "Save" }).click();
+  await settle(800);
+  check("Quanah", "a ring: just its level (Lv. 5: 1 / 2 at Lv. 5)", /1 \/ 2 at Lv\. 5/.test(await grp("Rings").innerText()) && /Lv\. 5/.test(await rowOf("Ring of Restraint").innerText()));
+  await page.getByRole("button", { name: "Inspector's Mapae", exact: true }).click();
+  check("Quanah", "the Mapae: its item level in a box, Lv. 140 to start, marked unconfirmed", (await page.locator(".q-ed").getByLabel("Item level").inputValue()) === "140" && /unconfirmed/.test(await page.locator(".q-ed").innerText()));
+  await page.locator(".q-ed").getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Dawn", exact: true }).click();
+  await page.getByRole("button", { name: "Arcane", exact: true }).click();
+  await settle(800);
+  await go("/event/quanah/gear");
+  await page.getByRole("region", { name: "In Quanah" }).waitFor();
+  check("Quanah", "Dawn adds its 4 pieces; Arcane makes it Eternal hat, top, bottom, shoulder and Arcane gloves, cape, shoes (kept after reloading)", (await grp("Dawn").count()) === 1 && (await rowsIn("In Quanah").locator(".link-btn").allInnerTexts()).includes("Daybreak Pendant") && (await rowsIn("Post Quanah").locator(".link-btn").allInnerTexts()).join() === "Eternal Thief Bandana,Eternal Thief Shirt,Eternal Thief Pants,Eternal Thief Shoulder,Arcane Umbra Thief Gloves,Arcane Umbra Thief Cape,Arcane Umbra Thief Shoes,Arcane Umbra Guards");
+  const tooMany = await api("PUT", "/quanah/items/eternal-hat", { have: true, stars: 23, flames: {}, potential: null });
+  check("Quanah", "gear that leaves Quanah stops at 22★ (refused, saying why)", tooMany.status === 400 && tooMany.json?.error === "Stars go up to 22 on this item", JSON.stringify(tooMany.json));
+  await shot("quanah-gear");
+  await evRail.getByRole("link", { name: "Themes" }).click();
+  await settle();
+  check("Event", "Themes opens in event mode (the event rail stays)", (await text("h1")) === "Themes" && (await page.getByRole("navigation", { name: "Event" }).count()) === 1);
+  await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Back" }).click();
+  await settle();
+  check("Event", "Back goes home, to the normal rail", new URL(page.url()).pathname === "/" && (await page.getByRole("navigation", { name: "Features" }).count()) === 1);
+  check("Event", "the Quanah character never shows on the normal pages", !/QuanahLeek/.test(await page.locator("main").innerText()));
+  await go("/event/quanah/gear");
+  await page.getByRole("button", { name: "Delete…" }).click();
+  const qAsk = page.getByRole("group", { name: "Delete the Quanah character?" });
+  check("Quanah", "deleting asks first, in the page", /Delete QuanahLeek and all of its gear\?/.test(await qAsk.innerText()));
+  await qAsk.getByRole("button", { name: "Keep" }).click();
+  check("Quanah", "Keep keeps it", (await page.getByRole("region", { name: "In Quanah" }).count()) === 1);
+  await page.getByRole("button", { name: "Delete…" }).click();
+  await page.getByRole("group", { name: "Delete the Quanah character?" }).getByRole("button", { name: "Delete" }).click();
+  await make.waitFor();
+  check("Quanah", "Delete takes it and its gear: the form again", (await make.count()) === 1 && (await api("GET", "/quanah")).json?.character === null);
+  // (back, made again, for the narrow window's check)
+  await page.getByLabel("Name").fill("QuanahLeek");
+  await make.click();
+  await page.getByRole("region", { name: "In Quanah" }).waitFor();
+
   // ---------- a narrower window ----------
   await page.setViewportSize({ width: 900, height: 900 });
   await go("/");
@@ -1587,6 +1674,31 @@ try {
   check("Layout", "the Pitched tab at 900 px wide: no sideways page scrolling (the grid scrolls on its own)", (await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0);
   await go("/bosses");
   check("Layout", "the Bosses tab at 900 px wide: no sideways page scrolling (the cards scroll on their own)", (await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0);
+  await go("/event/quanah/gear");
+  await page.getByRole("region", { name: "In Quanah" }).waitFor();
+  check("Layout", "Quanah's Gear tab at 900 px wide: no sideways page scrolling (the tables scroll on their own)", (await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 0);
+  // v6.0.0's review and the owner: a picked flame keeps its colour under the pointer (both Gear editors' flame grids)
+  await page.getByRole("button", { name: "Libae's Supercharged Hat", exact: true }).click();
+  const picked = page.locator(".q-ed").getByRole("button", { name: "LUK tier 6", exact: true });
+  await picked.click();
+  await picked.hover();
+  const [hoverBg, accentBg] = await picked.evaluate((b) => { const d = document.createElement("div"); d.style.background = "var(--accent)"; document.body.append(d); const a = getComputedStyle(d).backgroundColor; d.remove(); return [getComputedStyle(b).backgroundColor, a]; });
+  check("Quanah", "a picked flame keeps its red under the pointer", hoverBg === accentBg, `${hoverBg} vs ${accentBg}`);
+  await page.locator(".q-ed").getByRole("button", { name: "Close" }).click();
+  // the owner: with the Event tab the normal rail is longer than a short window: it scrolls to its last tab
+  await page.setViewportSize({ width: 1200, height: 560 });
+  await go("/");
+  const themesTab = page.getByRole("navigation", { name: "Features" }).getByRole("link", { name: "Themes" });
+  await themesTab.scrollIntoViewIfNeeded();
+  check("Layout", "a short window: the rail scrolls, and its last tab (Themes) can be reached and clicked", (await page.locator(".rail").evaluate((r) => r.scrollHeight > r.clientHeight && getComputedStyle(r).overflowY === "auto")) && (await themesTab.isVisible()));
+  await themesTab.click();
+  check("Layout", "…and clicking it opens Themes", new URL(page.url()).pathname === "/themes");
+  // a narrow window: event mode's pages pop up from the bottom bar as Gear's do, not inside the bar
+  await page.setViewportSize({ width: 700, height: 900 });
+  await go("/event/quanah/gear");
+  await page.getByRole("region", { name: "In Quanah" }).waitFor();
+  check("Layout", "a narrow window: event mode's Gear page isn't listed inside the bottom bar", !(await page.getByRole("navigation", { name: "Event" }).getByRole("group", { name: "Quanah pages" }).isVisible()));
+  await page.setViewportSize({ width: 900, height: 900 });
 
   check("Page errors", "no errors in the page or its console", errors.length === 0, errors.slice(0, 5).join(" || "));
 } catch (error) {

@@ -356,3 +356,30 @@ model PitchedDrop {
 
   @@unique([characterId, week, boss, item])
 }
+
+// v6.0.0: an owner's Event World Quanah character (event mode), typed by hand: never in Nexon's
+// rankings, never on the normal pages. One per owner. `build`: "NA" | "CN" | "EU" (its 18 skill lines);
+// `arcane` / `dawn`: the Gear tab's two buttons; `wseBoss`: whether Boss Damage % lines count on the
+// weapon, secondary and emblem (ATT % only otherwise).
+model QuanahCharacter {
+  ownerId   String   @id
+  name      String
+  job       String
+  level     Int
+  build     String
+  arcane    Boolean  @default(false)
+  dawn      Boolean  @default(false)
+  wseBoss   Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+// One item of the Quanah character's Gear tab, as typed: `item` is gameFigures/quanah.ts's key
+// ("libae-hat", "pitched-berserked", "mapae", …), `data` the JSON of @miku/shared's QuanahItemInput,
+// checked on saving and on reading. No row: not obtained, nothing set. Deleted with the character.
+model QuanahItem {
+  ownerId String
+  item    String
+  data    String
+
+  @@id([ownerId, item])
+}

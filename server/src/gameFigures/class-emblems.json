@@ -1,0 +1,553 @@
+{
+ "generated": "2026-12-09",
+ "sources": "MapleStory Wiki (the GMS wiki): the Emblem/Classes pages, each class's top emblem",
+ "emblems": [
+  {
+   "id": 1190101,
+   "name": "Angel Emblem",
+   "level": 100,
+   "jobs": [
+    "Angelic Buster"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "hp": 400,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Angel Emblem.png"
+  },
+  {
+   "id": 1190001,
+   "name": "Dragon Emblem",
+   "level": 100,
+   "jobs": [
+    "Kaiser"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Dragon Emblem.png"
+  },
+  {
+   "id": 1190900,
+   "name": "Eternal Time Emblem",
+   "level": 100,
+   "jobs": [
+    "Zero"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Eternal Time Emblem.png"
+  },
+  {
+   "id": 1190540,
+   "name": "Gold Abyssal Emblem",
+   "level": 100,
+   "jobs": [
+    "Ark"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Abyssal Emblem.png"
+  },
+  {
+   "id": 1190530,
+   "name": "Gold Agent Emblem",
+   "level": 100,
+   "jobs": [
+    "Cadena"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Agent Emblem.png"
+  },
+  {
+   "id": 1191103,
+   "name": "Gold Blossom Emblem",
+   "level": 100,
+   "jobs": [
+    "Kanna"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Blossom Emblem.png"
+  },
+  {
+   "id": 1190563,
+   "name": "Gold Chaser Emblem",
+   "level": 100,
+   "jobs": [
+    "Khali"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Chaser Emblem.png"
+  },
+  {
+   "id": 1191101,
+   "name": "Gold Crescent Emblem",
+   "level": 100,
+   "jobs": [
+    "Hayato"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Crescent Emblem.png"
+  },
+  {
+   "id": 1190532,
+   "name": "Gold Crystal Emblem",
+   "level": 100,
+   "jobs": [
+    "Illium"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Crystal Emblem.png"
+  },
+  {
+   "id": 1190801,
+   "name": "Gold Cygnus Emblem",
+   "level": 100,
+   "jobs": [
+    "Dawn Warrior",
+    "Blaze Wizard",
+    "Wind Archer",
+    "Night Walker",
+    "Thunder Breaker",
+    "Mihile"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Cygnus Emblem.png"
+  },
+  {
+   "id": 1190701,
+   "name": "Gold Demon Emblem",
+   "level": 100,
+   "jobs": [
+    "Demon Slayer",
+    "Demon Avenger"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "hp": 500,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Demon Emblem.png"
+  },
+  {
+   "id": 1190561,
+   "name": "Gold Earthseer Emblem",
+   "level": 100,
+   "jobs": [
+    "Lara"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Earthseer Emblem.png"
+  },
+  {
+   "id": 1191109,
+   "name": "Gold Forest Emblem",
+   "level": 100,
+   "jobs": [
+    "Lynn"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Forest Emblem.png"
+  },
+  {
+   "id": 1191113,
+   "name": "Gold Guardian Emblem",
+   "level": 100,
+   "jobs": [
+    "Sia Astelle"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Guardian Emblem.png"
+  },
+  {
+   "id": 1190513,
+   "name": "Gold Heroes Emblem",
+   "level": 100,
+   "jobs": [
+    "Aran"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Heroes Emblem (Aran).png"
+  },
+  {
+   "id": 1190519,
+   "name": "Gold Heroes Emblem",
+   "level": 100,
+   "jobs": [
+    "Evan"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Heroes Emblem (Evan).png"
+  },
+  {
+   "id": 1190511,
+   "name": "Gold Heroes Emblem",
+   "level": 100,
+   "jobs": [
+    "Mercedes"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Heroes Emblem (Mercedes).png"
+  },
+  {
+   "id": 1190515,
+   "name": "Gold Heroes Emblem",
+   "level": 100,
+   "jobs": [
+    "Phantom"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Heroes Emblem (Phantom).png"
+  },
+  {
+   "id": 1190521,
+   "name": "Gold Heroes Emblem",
+   "level": 100,
+   "jobs": [
+    "Shade"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Heroes Emblem (Shade).png"
+  },
+  {
+   "id": 1190517,
+   "name": "Gold Heroes Emblem",
+   "level": 100,
+   "jobs": [
+    "Luminous"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Heroes Emblem (Luminous).png"
+  },
+  {
+   "id": 1190554,
+   "name": "Gold Hitman Emblem",
+   "level": 100,
+   "jobs": [
+    "Kain"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Hitman Emblem.png"
+  },
+  {
+   "id": 1191001,
+   "name": "Gold Kinesis Emblem",
+   "level": 100,
+   "jobs": [
+    "Kinesis"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Kinesis Emblem.png"
+  },
+  {
+   "id": 1191115,
+   "name": "Gold Knight Emblem",
+   "level": 100,
+   "jobs": [
+    "Erel Light"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Knight Emblem.png"
+  },
+  {
+   "id": 1190552,
+   "name": "Gold Knight's Emblem",
+   "level": 100,
+   "jobs": [
+    "Adele"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Knight's Emblem.png"
+  },
+  {
+   "id": 1190301,
+   "name": "Gold Maple Leaf Emblem",
+   "level": 100,
+   "jobs": [
+    "Hero",
+    "Paladin",
+    "Dark Knight",
+    "Arch Mage Fire/Poison",
+    "Arch Mage Ice/Lightning",
+    "Bishop",
+    "Bow Master",
+    "Marksman",
+    "Pathfinder",
+    "Night Lord",
+    "Shadower",
+    "Dual Blade",
+    "Buccaneer",
+    "Corsair",
+    "Cannoneer"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Maple Leaf Emblem.png"
+  },
+  {
+   "id": 1190601,
+   "name": "Gold Resistance Emblem",
+   "level": 100,
+   "jobs": [
+    "Blaster",
+    "Battle Mage",
+    "Wild Hunter",
+    "Mechanic"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Resistance Emblem.png"
+  },
+  {
+   "id": 1190579,
+   "name": "Gold Summoner Emblem",
+   "level": 100,
+   "jobs": [
+    "Lethe"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Summoner Emblem.png"
+  },
+  {
+   "id": 1190565,
+   "name": "Gold Sword Emblem",
+   "level": 100,
+   "jobs": [
+    "Ren"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Sword Emblem.png"
+  },
+  {
+   "id": 1190550,
+   "name": "Gold Three Paths Emblem",
+   "level": 100,
+   "jobs": [
+    "Hoyoung"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Three Paths Emblem.png"
+  },
+  {
+   "id": 1191111,
+   "name": "Gold Xuanshan School Emblem",
+   "level": 100,
+   "jobs": [
+    "Mo Xuan"
+   ],
+   "stats": {
+    "str": 10,
+    "dex": 10,
+    "int": 10,
+    "luk": 10,
+    "att": 2,
+    "matt": 2
+   },
+   "file": "Eqp Gold Xuanshan School Emblem.png"
+  },
+  {
+   "id": 1190201,
+   "name": "Hybrid Heart",
+   "level": 100,
+   "jobs": [
+    "Xenon"
+   ],
+   "stats": {
+    "hp": 300,
+    "mp": 100,
+    "att": 2,
+    "matt": 2,
+    "def": 100
+   },
+   "file": "Eqp Hybrid Heart.png"
+  }
+ ]
+}

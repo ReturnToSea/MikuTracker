@@ -40,7 +40,7 @@ export function clickStar(current: number, star: number, min: number, max: numbe
 export const rankName = (r: string) => r[0]!.toUpperCase() + r.slice(1);
 
 // Changing the potential rank keeps only the lines that rank can also have.
-export function withRank(potential: GearDetailsInput["potential"], rank: NonNullable<GearDetailsInput["potential"]>["rank"], options: DetailOptions): GearDetailsInput["potential"] {
+export function withRank(potential: GearDetailsInput["potential"], rank: NonNullable<GearDetailsInput["potential"]>["rank"], options: Pick<DetailOptions, "potential">): GearDetailsInput["potential"] {
   const lines = options.potential?.[rank];
   if (!lines) return null;
   const old = potential?.lines ?? [null, null, null];
@@ -48,7 +48,7 @@ export function withRank(potential: GearDetailsInput["potential"], rank: NonNull
 }
 
 // The lines one of the 3 potential lines can be, for the picked rank (each once, in Nexon's order).
-export function lineChoices(options: DetailOptions, rank: string, position: number): string[] {
+export function lineChoices(options: Pick<DetailOptions, "potential">, rank: string, position: number): string[] {
   return [...new Set((options.potential?.[rank]?.[position] ?? []).map((o) => o.line))];
 }
 

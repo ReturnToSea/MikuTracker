@@ -49,6 +49,12 @@ export function gearFile(): GearFile {
 
 export const itemKey = (i: GearItem): string => i.key ?? String(i.id);
 
+// A job's branches (undefined: a job the list doesn't know yet).
+export function branchesOf(job: string): string[] | undefined {
+  const { jobs } = gearFile();
+  return Object.hasOwn(jobs, job) ? jobs[job]!.branches : undefined;
+}
+
 // The window's slots, as in the game's equipment window (5 columns × 6 rows), then the passive
 // special skill ring slot and the three totems. `kind` is which items fit.
 export const GEAR_SLOTS: readonly { key: string; label: string; kind: string }[] = [

@@ -562,3 +562,38 @@ export type PitchedDropInput = z.infer<typeof pitchedDropInput>;
 // the day if it's known.
 export const pitchedClearInput = z.strictObject({ week: bossWeekName, boss: pitchedBoss, difficulty: z.enum(DIFFICULTIES), day: isoDay.nullable() });
 export type PitchedClearInput = z.infer<typeof pitchedClearInput>;
+
+// v6.0.0: Event World Quanah (event mode). One character per owner, typed by hand (never in Nexon's
+// rankings), and its gear: each item the Quanah Gear tab lists, saved as typed.
+export const QUANAH_BUILDS = ["NA", "CN", "EU"] as const;
+export type QuanahBuild = (typeof QUANAH_BUILDS)[number];
+export const QUANAH_LEVEL_MIN = 260; // a character leaps into Quanah at Lv. 260 with its 6th job
+export const quanahCharacterInput = z.strictObject({
+  name: characterName,
+  job: z.enum(CLASSES, { message: "Pick a class from the list" }),
+  level: z.number().int().min(QUANAH_LEVEL_MIN, { message: `Quanah starts at Lv. ${QUANAH_LEVEL_MIN}` }).max(MAX_LEVEL),
+  build: z.enum(QUANAH_BUILDS),
+  arcane: z.boolean(), // Post Quanah: Eternal hat, top, bottom, shoulder and Arcane gloves, cape, shoes
+  dawn: z.boolean(), // In Quanah: the Dawn set too
+  wseBoss: z.boolean(), // weapon / secondary / emblem: Boss Damage % lines count too (ATT % only otherwise)
+});
+export type QuanahCharacterInput = z.infer<typeof quanahCharacterInput>;
+// One item as typed. What fits the item (its stars, flames, lines, skill lines, jewels, a ring's level)
+// is checked by the server against the item.
+export const quanahItemInput = z.strictObject({
+  have: z.boolean(),
+  stars: z.number().int().min(0).max(30),
+  flames: gearDetailsInput.shape.flames,
+  potential: gearDetailsInput.shape.potential,
+  skills: z.array(z.string().max(60).nullable()).length(3).optional(), // a Libae skill piece's 3 hologram lines
+  jewels: z.number().int().min(0).max(3).optional(), // a Libae skill piece's max-level jewels
+  ring: z.union([z.literal(0), z.literal(4), z.literal(5)]).optional(), // a ring's level (0: not yet)
+  level: z.number().int().min(1).max(MAX_LEVEL).optional(), // the Inspector's Mapae's item level
+  att: z.number().int().min(0).max(2000).optional(), // the Libae weapon's own attack (its attack flames are a share of it)
+});
+export type QuanahItemInput = z.infer<typeof quanahItemInput>;
+// What can be set on a Quanah item: its options with a level or attack being typed (before it's saved).
+export const quanahOptionsQuery = z.strictObject({
+  level: z.coerce.number().int().min(1).max(MAX_LEVEL).optional(),
+  att: z.coerce.number().int().min(0).max(2000).optional(),
+});
