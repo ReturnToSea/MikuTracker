@@ -2,6 +2,15 @@
 
 Every version gets an entry here, the same `version` in every `package.json`, and an annotated tag `vX.Y.Z`.
 
+## v6.2.1: the handbook's pages, written (2026-12-11)
+
+Documentation only: no app code changes. Planned with the owner (the picker, a tab at a time), modelled on the owner's touhouAI site (MkDocs + Material).
+- **The handbook** (`handbook/`, for a GitHub Pages site): 60 Markdown pages in five tabs. **Home**; **Features** (what every page shows and counts, Quanah its own folder with **About the event**); **Math** (how every number is worked out, with formulas, worked examples computed with the app's own functions, sources and checks); **How it's built** (the code, the API, Nexon's data, game figures, database, running it, testing, the rules); **Versions** (a hand-written **Roadmap**, and the Changelog and full design notes pulled in from `CHANGELOG.md` and `DESIGN.md`). `docs/` keeps the mockups, unpublished.
+- **Checked:** every tab reviewed against the code (Math twice), every fix confirmed against the code; every link and heading link resolves.
+- **No config yet** (the owner: Markdown only this time): `mkdocs.yml`, the look, the deploy workflow and pictures are the new **v7.0.0** (PLAN.md), so the pages aren't published yet.
+- **PLAN.md:** v7.0.0 is the handbook going live; everything after it moved down one (the delayed changes v8, automatic stats v9, standalone calculators v10, extras v11, the server move v12), with what the config needs and the out-of-date notes the review found.
+- **DESIGN.md and CHANGELOG.md** (now shown on the site): real character names taken out; Normal Star's runs per Eternal box start at 15 (DESIGN.md said empty); automatic stats is v9.
+
 ## v6.2.0: Quanah's Rates tab, every stage's goals, how each item is starred, and the time upgrading (2026-12-11)
 
 Planned with the owner (the picker, then three rounds of mockups: `tempdata/v62/`), with research into the Star Force costs and the flames worth doing. What were v6.2.0 and v6.3.0 merged into one; Erel Light's own HEXA tab is the next one.
@@ -540,7 +549,7 @@ From a look at how we test: what was redundant, and what was weak.
 
 ## v1.0.0 (2026-10-23): first real use
 
-The always-on app is in real use, with RemyRabbit and meowoblush tracked from 2026-10-23.
+The always-on app is in real use, with real characters tracked from 2026-10-23.
 
 - **Fixed: switching to the Ren theme drew the blossom background in black** (a black tree without blossoms, black petals, a faded moon) until a reload. Reported from real use. The background started a moment before the page switched to Ren's colors, which only Ren's settings define, so it read blank colors. Now the background carries Ren's colors itself (whatever the page's theme), and the page also switches theme before anything on it starts. It only happened in the production build that the always-on app runs. Checked on the production build, including with the second layer taken out.
 - **`npm run qa` now tests the production build** (http://127.0.0.1:4753, as the always-on app serves it); the development build (4754) runs some code twice on purpose, which is why my click-through missed the bug above. The rule in `CLAUDE.md` says so.
@@ -675,7 +684,7 @@ From using v0.5.0. The plan's later versions moved up by one: the daily refresh 
 
   The server downloads the avatar during the search and sends it as image data, so the page still never contacts Nexon.
 - **Adding right after a search is instant:** the server remembers each owner's latest search (picture included) and uses it, with no new Nexon requests. A new search replaces it, adding uses it up, and after an hour it looks the character up again.
-- **Legion is shared by a world's characters:** Nexon lists it under one character per account per world. Once that character is added, every character there shows its Legion ("listed under RemyRabbit"); until then it's **N/A**, with a hint.
+- **Legion is shared by a world's characters:** Nexon lists it under one character per account per world. Once that character is added, every character there shows its Legion ("listed under" that character); until then it's **N/A**, with a hint.
 - **Noted for after v1.0.0:** a separate tab to look up any character without adding it.
 - **The box has a solid background** (in Ren, the text behind it showed through).
 - **Tests:** 282 server and 116 app tests, in California time and UTC. Server coverage is 100%. Mutation testing: server 876/876 (plus 7 mutants that looped forever and were stopped), app 593/593. The real data folder was unchanged by the full runs.

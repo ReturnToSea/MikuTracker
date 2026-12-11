@@ -1,0 +1,113 @@
+# Time remaining
+
+How the [Progress](../../features/quanah/progress.md) page turns your Quanah character, its gear, its HEXA and the [Settings](../../features/quanah/settings.md) into hours: a section at a time, a block at a time, with what each section has spare handed on to the next. It also covers % complete, the days left and the "—" and "never" marks.
+
+## Sections, blocks and needs
+
+The plan has four sections, done one after another. Each section has up to four **blocks**, one per activity (Farming, Bossing, Battlesim, Upgrading). Each block has **needs**: a level to reach, Crystals to farm, fragments to collect.
+
+- **Needs farmed at the same time overlap.** An hour of 3-3 gives Crystals, tickets, Grindstones, EXP and fragments all at once. So a Farming block's hours are its **longest** need, not the sum. The same goes for section 2's leveling Battlesim.
+- **Boss runs and upgrading add up.** Each run and each tap takes its own time, so the Bossing and Upgrading blocks are sums.
+- **A section's hours are its blocks added.** You farm, then run bosses, then upgrade.
+- **The whole plan's hours are the sections added.**
+
+For a Farming block with needs $n_i$ and rates $r_i$ (per hour, from Settings), where the boss drops are the planned runs' Crystals and Mapae Fragments (0 for the rest):
+
+$$
+\text{farming hours} = \max_i \frac{n_i - \text{on hand}_i - \text{boss drops}_i}{r_i}
+$$
+
+## Section by section
+
+| Section | Where | Its hours |
+|---|---|---|
+| 1. 18/18 | Proving Fields | Your typed hours (about 14), in full until it's 18 / 18. There's no working out part of it. |
+| 2. Lv. 281 | Leveling Battlesim | The longest of: the levels to 281, the Crystals its upgrading costs, Sol Janus to 20. Then its upgrading, added. |
+| 3. 3-2 / 3-3 farming | The field you pick, and bosses | The longest farming need (Crystals, Gold, Silver, Grindstones, EXP to 285, Sol Hecate to 20, Mapae Fragments), plus the boss runs, plus the upgrading. |
+| 4. Post-endgame | The same field, bosses, fragment-focused Battlesim | The longest farming need (Crystals, Gold, Mapae Fragments), plus the boss runs, plus the rest of the HEXA, plus the upgrading. |
+
+Which bosses section 3 and 4 run, and how many times, is on [Drops and farming](drops.md). What the upgrading takes is on [Upgrading](upgrading.md).
+
+### Leveling
+
+Leveling Battlesim takes **the same hours for every level** from 260 to 281 (Settings: 2 to start), whatever EXP the level needs. The % into your current level comes off:
+
+$$
+\text{level hours} = (281 - \text{level} - \tfrac{\%}{100}) \times \text{hours a level}
+$$
+
+From 281 to 285 the plan uses the **EXP table** instead: the EXP still needed (less the % into the level), divided by the field's EXP an hour. Battlesim gives next to no EXP after 281, so this is a farming need in section 3.
+
+### Sol Janus, Sol Hecate and the rest of the HEXA
+
+- **Sol Janus** (section 2) and **Sol Hecate** (section 3) are goals **by level**: the fragments of the levels left to 20, whatever you own. People level them early, to farm.
+- **The rest of the HEXA** (section 4) is everything the HEXA tab counts, less those two's levels up to the level wanted on the HEXA tab (at most 20), less the fragments you own. Sol Janus's levels past 20 count only when Count Sol Janus is ticked there.
+
+## What carries over
+
+What a section has spare goes on to the next:
+
+- **what's on hand** (typed under the box at the top);
+- **what farming gives while you're there for something else**: each section's farming hours (Proving Fields, leveling Battlesim, the field) also give Crystals, tickets, Mapae and HEXA fragments, at the rates typed;
+- **what the planned boss runs drop**: each boss's Crystals and Mapae Fragments a run.
+
+After each section the stock moves by what its hours gave, less what it used, never below 0:
+
+$$
+\text{stock}_{\text{next}} = \max\big(0,\ \text{stock} + \text{hours} \times \text{rate} - \text{used}\big)
+$$
+
+The hours used here are the section's longest farming need that is sure to be done (one that isn't known, or never ends, is left out).
+
+## % complete, days left and hours a day
+
+The plan is worked out twice: once from where you are, and once **from the start** (Lv. 260, nothing on hand, nothing done). A section's hours from the start are never less than its hours left.
+
+$$
+\%\ \text{complete} = 1 - \frac{\text{hours left}}{\text{hours from the start}}
+$$
+
+- **Days left** count to March 9, 2027, 23:59 UTC; a part of a day counts as one.
+- **Hours a day to finish by the end** = hours left ÷ the time left, in days (the exact fraction, not the rounded-up count).
+- **Your finish day** = today + hours left ÷ your typed hours a day. It's marked when that's after the event ends.
+
+## "—" and "never"
+
+Each need's hours are its amount over a rate:
+
+- **"—"** when a rate, cost or run time it uses isn't typed in Settings. The hours can't be worked out.
+- **"never"** when the rate is **0**. Dividing by 0 gives endless hours.
+- **"never" wins.** When a block, section or the whole has both, it shows "never": one endless need makes the total endless, whatever the unknown ones turn out to be.
+- A need of 0 or less is 0 hours, whatever its rate.
+
+## Worked example
+
+Section 2 at the starting Settings (leveling Battlesim: 2 hours a level, 3,500 Crystals and 500 HEXA fragments an hour). A Night Lord at **Lv. 270, 40% into it**, Sol Janus at **Lv. 10**, 10,000 Crystals on hand, its section-2 upgrading costing 80,000 Crystals. It's already **18 / 18**, so section 1 is done and adds nothing to the stock:
+
+| Need | Working | Hours |
+|---|---|---|
+| Level | $(281 - 270 - 0.4) \times 2$ | **21.2** |
+| Crystals | $(80{,}000 - 10{,}000) \div 3{,}500$ | 20.0 |
+| Sol Janus | 2,013 fragments (Lv. 10 → 20) $\div 500$ | 4.0 |
+
+The level is the longest, so the Battlesim block is **21.2 h**, and the section is that plus its upgrading. While leveling, those 21.2 h also give $21.2 \times 3{,}500 = 74{,}200$ Crystals. With the 10,000 on hand, less the 80,000 used, **4,200 Crystals** go on to section 3. Likewise $21.2 \times 500 = 10{,}600$ HEXA fragments, less Sol Janus's 2,013: **8,587** go toward Sol Hecate.
+
+Now suppose the whole plan is 600 h from the start and 450 h left, on December 11, 2026 at 00:00 UTC:
+
+- % complete: $1 - 450 \div 600 = 25\%$.
+- Time left: 88 days 23 h 59 min, so **89 days left**, and $450 \div 88.999 \approx$ **5.1 h a day** to finish.
+- At 4 h a day: $450 \div 4 = 112.5$ days, so **April 2**, after the event ends.
+
+## Where the figures come from
+
+- Every rate, run time and cost is a **Setting**, with starting figures from real play (see [Settings](../../features/quanah/settings.md)). Nexon publishes no rates or costs for Quanah.
+- **Hours a level** is a flat guess per level, simpler than an EXP rate for Battlesim.
+- The EXP table for 281 → 285 and the HEXA fragment costs are the app's game figures.
+
+## How it was checked
+
+The plan's tests (`server/test/quanahPlan.test.ts`, `server/test/quanahProgress.test.ts`) use figures worked out by hand: the Battlesim block's longest need, 42 h for Lv. 260 → 281, the Crystals and fragments section 2 hands on, endless winning over unknown, and a section's start never less than what's left. The page's own sums (% complete, days left, hours a day, finish day) are tested in the app's tests.
+
+---
+
+*Feature → [Progress](../../features/quanah/progress.md) · [Settings](../../features/quanah/settings.md)*
