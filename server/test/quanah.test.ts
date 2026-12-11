@@ -166,6 +166,16 @@ describe("PUT /api/quanah/items/:key", () => {
     await ok(save("mapae", { ...BLANK, stars: 12, level: 160, potential: { rank: "legendary", lines: ["LUK +13%", null, null] } }));
     expect(item(await board(), "mapae")).toMatchObject({ level: 160, lines: { lines: 1, prime: 1 } });
   });
+  it("double prime (v6.1.1): the Mapae's three lines right, two of them prime, once it's obtained", async () => {
+    await make();
+    const at = async (have: boolean, third: string) => {
+      await ok(save("mapae", { ...BLANK, have, potential: { rank: "legendary", lines: ["LUK +12%", "LUK +12%", third] } }));
+      return item(await board(), "mapae").doublePrime;
+    };
+    expect(await at(true, "LUK +9%")).toBe(true);
+    expect(await at(true, "All Stats +9%")).toBe(false);
+    expect(await at(false, "LUK +9%")).toBe(false);
+  });
   it("a saved line the item's level no longer rolls reads as the nearest it can (here: Lv. 140's 12% at Lv. 160 is 13%)", async () => {
     await make();
     await db().quanahItem.create({ data: { ownerId: SOLE_OWNER, item: "mapae", data: JSON.stringify({ ...BLANK, level: 160, potential: { rank: "legendary", lines: ["LUK +12%", null, null] } }) } });

@@ -20,11 +20,14 @@ export function parseSaved<S extends z.ZodType>(data: string | undefined, schema
 // when it's the same kind (a number for a number, an object field by field; null where the default is null
 // takes anything), else the default's. Fields the defaults don't have are left out. (So a page's input still
 // reads after a field is added or removed: only what changed falls back.)
-export function overlay<T>(defaults: T, saved: unknown): T {
+// `emptied` (v6.1.1): a saved null is kept where the default is a number too (a figure emptied on purpose, "not
+// known"), for values whose rules allow it.
+export function overlay<T>(defaults: T, saved: unknown, emptied = false): T {
   if (defaults !== null && typeof defaults === "object" && !Array.isArray(defaults)) {
     const from = saved !== null && typeof saved === "object" && !Array.isArray(saved) ? (saved as Record<string, unknown>) : {};
-    return Object.fromEntries(Object.entries(defaults).map(([k, v]) => [k, overlay(v, from[k])])) as T;
+    return Object.fromEntries(Object.entries(defaults).map(([k, v]) => [k, overlay(v, from[k], emptied)])) as T;
   }
+  if (emptied && saved === null) return null as T;
   if (defaults === null) return (saved === undefined ? null : saved) as T;
   return (typeof saved === typeof defaults ? saved : defaults) as T;
 }

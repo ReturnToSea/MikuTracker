@@ -19,7 +19,7 @@ export function groupCount(group: string, items: QuanahItemView[]): string {
       return `${of(items.filter((i) => i.saved.have).length)} obtained`;
     case "mapae": {
       const m = items[0];
-      return m ? `${m.lines.prime} / 2 prime` : "";
+      return m ? `double prime: ${m.doublePrime ? "done" : "not yet"}` : "";
     }
     case "rings":
       return `${of(items.filter((i) => (i.saved.ring ?? 0) >= 5).length)} at Lv. 5`;

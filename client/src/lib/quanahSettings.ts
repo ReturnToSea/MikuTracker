@@ -1,4 +1,4 @@
-import type { QuanahActivity, QuanahBoss } from "@miku/shared";
+import type { QuanahActivity, QuanahResource } from "@miku/shared";
 
 // Quanah's Settings page (v6.1.0): its labels, and a run's time typed as m:ss.
 
@@ -8,7 +8,7 @@ export const RATE_ROWS: readonly [QuanahActivity, string][] = [
   ["fragSim", "Fragment-focused Battlesim"],
   ["advanced", "Advanced Fields 3-2 / 3-3"],
 ];
-export const RESOURCE_LABELS: readonly [string, string][] = [
+export const RESOURCE_LABELS: readonly [QuanahResource, string][] = [
   ["exp", "EXP"],
   ["crystals", "Crystals"],
   ["gold", "Gold tickets"],
@@ -17,23 +17,26 @@ export const RESOURCE_LABELS: readonly [string, string][] = [
   ["mapae", "Mapae Fragments"],
   ["hexa", "HEXA fragments"],
 ];
-export const BOSS_LABELS: Record<QuanahBoss, [name: string, drop: string]> = {
-  normalStar: ["Normal Malefic Star", "a Pitched box"],
-  hardLotus: ["Hard Lotus", "Berserked"],
-  hardDamien: ["Hard Damien", "Magic Eyepatch"],
-  hardLucid: ["Hard Lucid", "Dreamy Belt"],
-  hardWill: ["Hard Will", "Cursed Spellbook"],
-  chaosGloom: ["Chaos Gloom", "Endless Terror"],
-  hardVerus: ["Hard Verus Hilla", "Source of Suffering"],
-  hardDarknell: ["Hard Darknell", "Commanding Force Earring"],
-  extremeKalos: ["Extreme Kalos", "an Eternal box"],
-  extremeLotus: ["Extreme Lotus", "Total Control"],
-  extremeBlackMage: ["Extreme Black Mage", "the Genesis Badge"],
-  chosenSeren: ["Chosen Seren", "Mitra's Rage"],
-};
 
-// "2:40" ↔ 160 seconds; a bare number is seconds; anything else isn't a time (null).
-export function parseMinutes(t: string): number | null {
+// What a Settings box allows: its range, whole numbers only (rounded), and whether it can be empty ("not known yet").
+export interface BoxRule {
+  min?: number;
+  max: number;
+  whole?: boolean;
+  empty?: boolean;
+}
+// What's typed in a box, read: a number, null (emptied, where that's allowed), or undefined: not allowed, so the box
+// goes back to what's saved (v6.1.1).
+export function readBox(text: string, { min = 0, max, whole = false, empty = false }: BoxRule, parse: (t: string) => number = Number): number | null | undefined {
+  const t = text.trim().replace(/,/g, "");
+  if (t === "") return empty ? null : undefined;
+  const n = parse(t);
+  const v = whole ? Math.round(n) : n;
+  return v >= min && v <= max ? v : undefined; // (NaN is neither)
+}
+
+// "2:40" ↔ 160 seconds; a bare number is seconds; anything else isn't a time (NaN).
+export function parseMinutes(t: string): number {
   const m = /^(\d+):([0-5]?\d)$/.exec(t.trim());
   if (m) return Number(m[1]) * 60 + Number(m[2]);
   return /^\d+$/.test(t.trim()) ? Number(t) : NaN;

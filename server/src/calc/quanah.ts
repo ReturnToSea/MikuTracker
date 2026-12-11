@@ -215,6 +215,15 @@ export function countLines(rule: LineRule, lines: (string | null)[], job: string
   return { lines: n, prime };
 }
 
+// Double prime (v6.1.1, the owner): all three lines right, at least two of them prime. All stats % doesn't count here
+// (with it, two primes and it are worth no more than one prime and two others), though it does toward 3L.
+const ALL_STATS = /^All Stats /;
+export const countsForDouble = (line: string): boolean => !ALL_STATS.test(line);
+export function isDoublePrime(rule: LineRule, lines: (string | null)[], job: string, top: TopLines, wseBoss: boolean): boolean {
+  const c = countLines(rule, lines.filter((l) => l !== null && countsForDouble(l)), job, top, wseBoss);
+  return c.lines === 3 && c.prime >= 2;
+}
+
 // The build's 18 skill lines against the skill pieces' lines: for each line the build needs, how many
 // are on the gear (each piece's lines counted; more than the build needs counts as what it needs).
 export interface BuildCount {

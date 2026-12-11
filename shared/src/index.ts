@@ -633,14 +633,14 @@ const noRate = { exp: null, crystals: null, gold: null, silver: null, grindstone
 const boss = (tickets: number, runsPerDrop: number) => ({ tickets, runsPerDrop, seconds: null });
 // The starting figures (tempdata/v61/PLANNING.md): the owner's (HEXA fragments ~500 / ~900 / ~100 an hour; ~10
 // Gold tickets an hour; each boss's tickets and runs per drop; a cube 20, a flame 10, a Mapae roll 2;
-// Grindstones 20 for both rings) and Shapaz and Dormi's ~1.5 h Advanced Field 3 test (Crystals, Silver
-// tickets, Mapae Fragments an hour); the Star Force costs, EXP and run times empty until typed.
+// Grindstones 20 for both rings; v6.1.1: Crystals ~8,000, Silver tickets ~20 and Mapae Fragments ~4 an hour in
+// 3-2 / 3-3, in place of a test from before a patch); the Star Force costs, EXP and run times empty until typed.
 export const QUANAH_SETTINGS_DEFAULTS: QuanahSettingsInput = {
   rates: {
     proving: { ...noRate },
     levelSim: { ...noRate, hexa: 500 },
     fragSim: { ...noRate, hexa: 900 },
-    advanced: { ...noRate, crystals: 3568, gold: 10, silver: 29, mapae: 59, hexa: 100 },
+    advanced: { ...noRate, crystals: 8000, gold: 10, silver: 20, mapae: 4, hexa: 100 },
   },
   bosses: {
     normalStar: boss(1, 100),

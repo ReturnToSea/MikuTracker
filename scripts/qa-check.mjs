@@ -1211,6 +1211,12 @@ try {
   await fullOrder.getByRole("checkbox", { name: /Hide done/ }).check();
   check("HEXA", "hiding what's done leaves one fewer", (await steps.count()) === orderLength - 1);
   await shot("23b-hexa-order");
+  await page.getByRole("tab", { name: /MikuBeam/ }).click();
+  await settle(800);
+  const orderKept = await page.getByRole("button", { name: "Full order" }).getAttribute("aria-pressed");
+  await page.getByRole("tab", { name: /PlumBlade/ }).click();
+  await fullOrder.waitFor({ timeout: 10000 });
+  check("HEXA", "Full order stays picked when switching characters (v6.1.1)", orderKept === "true" && (await fullOrder.count()) === 1, String(orderKept));
   await page.getByRole("button", { name: "Tracker" }).click();
   await page.setViewportSize({ width: 900, height: 900 });
   await settle(400);
@@ -1606,6 +1612,18 @@ try {
   check("Quanah", "a ring: just its level (Lv. 5: 1 / 2 at Lv. 5)", /1 \/ 2 at Lv\. 5/.test(await grp("Rings").innerText()) && /Lv\. 5/.test(await rowOf("Ring of Restraint").innerText()));
   await page.getByRole("button", { name: "Inspector's Mapae", exact: true }).click();
   check("Quanah", "the Mapae: its item level in a box, Lv. 140 to start, marked unconfirmed", (await page.locator(".q-ed").getByLabel("Item level").inputValue()) === "140" && /unconfirmed/.test(await page.locator(".q-ed").innerText()));
+  // double prime (v6.1.1): done only with all three lines right
+  const mapaeWith = async (third) => {
+    await api("PUT", "/quanah/items/mapae", { have: true, stars: 0, flames: {}, potential: { rank: "legendary", lines: ["LUK +12%", "LUK +12%", third] } });
+    await go("/event/quanah/gear");
+    await page.getByRole("region", { name: "In Quanah" }).waitFor();
+    return grp("Inspector's Mapae").innerText();
+  };
+  check("Quanah", "the Mapae's goal, double prime, done or not (v6.1.1): not with all stats as its third line, done with LUK", /double prime: not yet/i.test(await mapaeWith("All Stats +9%")) && /double prime: done/i.test(await mapaeWith("LUK +9%")), await grp("Inspector's Mapae").innerText());
+  await api("PUT", "/quanah/items/mapae", { have: false, stars: 0, flames: {}, potential: null });
+  await go("/event/quanah/gear");
+  await page.getByRole("region", { name: "In Quanah" }).waitFor();
+  await page.getByRole("button", { name: "Inspector's Mapae", exact: true }).click();
   await page.locator(".q-ed").getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Dawn", exact: true }).click();
   await page.getByRole("button", { name: "Arcane", exact: true }).click();
@@ -1645,6 +1663,24 @@ try {
   check("Quanah", "Settings: rates, run times (m:ss) and the Safeguard tick saved and kept after reloading", (await page.getByLabel("Levelling Battlesim: EXP an hour", { exact: true }).inputValue()) === "1000000000000" && (await page.getByLabel("Hard Lucid: time a run (m:ss)").inputValue()) === "2:40" && (await page.getByRole("checkbox", { name: /Safeguard the Eternal hat/ }).isChecked()));
   await shot("quanah-settings");
   const saved = (await api("GET", "/quanah/settings")).json;
+  check("Quanah", "Settings: 3-2 / 3-3's starting rates (v6.1.1): 8,000 Crystals, 20 Silver, 4 Mapae Fragments an hour", saved?.rates?.advanced?.crystals === 8000 && saved?.rates?.advanced?.silver === 20 && saved?.rates?.advanced?.mapae === 4, JSON.stringify(saved?.rates?.advanced));
+  await qType("Hard Lucid: runs per drop", "0");
+  const runsBack = await page.getByLabel("Hard Lucid: runs per drop").inputValue();
+  await qType("Hard Lucid: tickets a run", "");
+  check("Quanah", "Settings: a box that must have a number goes back to the saved one (v6.1.1)", runsBack === "200" && (await page.getByLabel("Hard Lucid: tickets a run").inputValue()) === "2", runsBack);
+  // a rate emptied stays empty; three boxes typed one after another all count
+  await qType("Fragment-focused Battlesim: HEXA fragments an hour", "");
+  for (const [l, v] of [["Fragment-focused Battlesim: EXP an hour", "1"], ["Fragment-focused Battlesim: Crystals an hour", "2"], ["Fragment-focused Battlesim: Gold tickets an hour", "3"]]) {
+    await page.getByLabel(l, { exact: true }).fill(v);
+    await page.getByLabel(l, { exact: true }).press("Enter");
+  }
+  await settle(800);
+  await go("/event/quanah/settings");
+  await page.getByRole("region", { name: "Farm rates" }).waitFor();
+  const frag = (await api("GET", "/quanah/settings")).json.rates.fragSim;
+  check("Quanah", "Settings: an emptied rate stays empty after reloading, and quick edits all count (v6.1.1)", (await page.getByLabel("Fragment-focused Battlesim: HEXA fragments an hour").inputValue()) === "" && frag.hexa === null && frag.exp === 1 && frag.crystals === 2 && frag.gold === 3, JSON.stringify(frag));
+  await qType("Fragment-focused Battlesim: HEXA fragments an hour", "900");
+  await settle();
   check("Quanah", "Settings: a Star Force cost typed in the Costs tab (Lv. 160, 0→1★: 25)", saved?.sf?.["160"]?.[0] === 25, JSON.stringify(saved?.sf?.["160"]?.slice(0, 3)));
   await go("/event/quanah/progress");
   await page.getByRole("region", { name: "Overall" }).waitFor();
@@ -1662,8 +1698,36 @@ try {
   check("Quanah", "it opens on the first section not done (18/18)", (await page.getByRole("group", { name: "Sections" }).getByRole("button").first().getAttribute("aria-pressed")) === "true" && (await page.getByRole("region", { name: "1. 18/18" }).count()) === 1);
   await page.getByRole("group", { name: "Sections" }).getByRole("button", { name: /3\. 3-2/ }).click();
   const s3 = page.getByRole("region", { name: "3. 3-2 / 3-3 farming" });
-  check("Quanah", "section 3: Farming, Bossing and Battlesim, its bosses named (Normal Malefic Star, Extreme Lotus; no Extreme Kalos with Arcane on), the longest farming need marked", /Normal Malefic Star/.test(await s3.innerText()) && /Extreme Lotus/.test(await s3.innerText()) && !/Extreme Kalos/.test(await s3.innerText()) && (await s3.locator(".a-row.longest").count()) === 1 && (await s3.locator(".p-sum3 > div").count()) === 3);
+  check("Quanah", "section 3: Farming and Bossing (no Battlesim then: v6.1.1), its bosses named (Normal Malefic Star, Extreme Lotus; no Extreme Kalos with Arcane on), the longest farming need marked", /Normal Malefic Star/.test(await s3.innerText()) && /Extreme Lotus/.test(await s3.innerText()) && !/Extreme Kalos/.test(await s3.innerText()) && (await s3.locator(".a-row.longest").count()) === 1 && (await s3.locator(".p-sum3 > div").count()) === 2);
+  const s3Row = async (name) => (await s3.locator(".a-row", { hasText: name }).first().innerText()).replace(/\s+/g, " ");
+  check("Quanah", "Sol Hecate by its level, a farming line of section 3: 2,916 fragments at 100 an hour, 29 h (v6.1.1)", /^Sol Hecate 0 \/ 20 29 h$/.test(await s3Row("Sol Hecate")), await s3Row("Sol Hecate"));
+  check("Quanah", "the boss lines' tickets from Settings (Extreme Black Mage: 2 Gold)", /2 Gold · Genesis Badge/.test(await s3Row("Extreme Black Mage")), await s3Row("Extreme Black Mage"));
   await shot("quanah-progress");
+  await page.getByRole("group", { name: "Sections" }).getByRole("button", { name: /4\. Post-endgame/ }).click();
+  const s4Text = (await page.getByRole("region", { name: "4. Post-endgame" }).innerText()).replace(/\s+/g, " ");
+  check("Quanah", "section 4: double prime the Mapae, not yet, its ~6,385 fragments (1 roll in 3,193, 2 a roll: v6.1.1)", /Double prime the Mapae not yet · 6,38\d Mapae Fragments/.test(s4Text), s4Text);
+  await shot("quanah-progress-post");
+  // "never": a rate of 0 with nothing else to give it
+  const noExp = structuredClone((await api("GET", "/quanah/settings")).json);
+  await api("PUT", "/quanah/settings", { ...noExp, rates: { ...noExp.rates, levelSim: { ...noExp.rates.levelSim, exp: 0 } } });
+  await go("/event/quanah/progress");
+  await page.getByRole("region", { name: "Overall" }).waitFor();
+  await settle();
+  const neverText = (await page.getByRole("region", { name: "Overall" }).innerText()).replace(/\s+/g, " ");
+  check("Quanah", "a rate of 0: never, not — (v6.1.1)", /never complete/.test(neverText) && !/—|NaN|Infinity|of never/.test(neverText), neverText);
+  await shot("quanah-progress-never");
+  await api("PUT", "/quanah/settings", noExp);
+  // (the same pages in the other theme, for the eye)
+  await api("PUT", "/settings", { theme: "pochacco" });
+  for (const tab of ["progress", "gear", "settings"]) {
+    await go(`/event/quanah/${tab}`);
+    await settle(800);
+    if (tab === "progress") await page.getByRole("group", { name: "Sections" }).getByRole("button", { name: /3\. 3-2/ }).click();
+    await shot(`quanah-${tab}-pochacco`);
+  }
+  await api("PUT", "/settings", { theme: "ren" });
+  await go("/event/quanah/progress");
+  await page.getByRole("region", { name: "Overall" }).waitFor();
   await qType("Gold tickets on hand", "5");
   await page.getByRole("group", { name: "Sections" }).getByRole("button", { name: /2\. Lv\. 281/ }).click();
   await qType("Orbs used", "9");

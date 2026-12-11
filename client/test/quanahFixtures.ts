@@ -18,6 +18,7 @@ export const qItem = (o: Partial<QuanahItemView> = {}): QuanahItemView => ({
   attBox: false,
   saved: { have: false, stars: 0, flames: {}, potential: null },
   lines: { lines: 0, prime: 0 },
+  doublePrime: false,
   flameScore: 0,
   flameBest: 239.93,
   ...o,

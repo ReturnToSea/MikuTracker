@@ -1,7 +1,7 @@
 import { type QuanahCharacterInput, type QuanahItemInput, quanahItemInput, STAT_VALUE_DEFAULTS } from "@miku/shared";
 import { bestFlameScore, flameScore, flameWeights } from "../calc/flames";
 import { type FlameRow, flameGrid } from "../calc/gearDetails";
-import { allQuanahItems, type BuildCount, buildCount, countLines, type LineCount, type LineRule, type QuanahDef, quanahCatalog, type TopLines } from "../calc/quanah";
+import { allQuanahItems, type BuildCount, buildCount, countLines, isDoublePrime, type LineCount, type LineRule, type QuanahDef, quanahCatalog, type TopLines } from "../calc/quanah";
 import { db } from "../db";
 import { branchesOf } from "../gameFigures/gear";
 import { jobStats } from "../gameFigures/jobStats";
@@ -34,6 +34,7 @@ export interface QuanahItemView {
   attBox: boolean;
   saved: QuanahItemInput; // as typed (none: not obtained, nothing set)
   lines: LineCount; // the potential lines that count
+  doublePrime: boolean; // all three lines right, two of them prime (v6.1.1)
   flameScore: number | null; // the Flames page's score and best (null: no flames)
   flameBest: number | null;
 }
@@ -106,6 +107,7 @@ export async function quanahBoard(ownerId: string): Promise<QuanahBoard> {
           attBox: def.attBox,
           saved: v,
           lines: countLines(def.rule, v.potential?.lines ?? [], c.job, topLines(def), c.wseBoss),
+          doublePrime: v.have && isDoublePrime(def.rule, v.potential?.lines ?? [], c.job, topLines(def), c.wseBoss),
           flameScore: weights ? flameScore(grid, weights, v.flames) / 100 : null,
           flameBest: weights ? bestFlameScore(grid, weights) / 100 : null,
         };

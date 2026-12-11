@@ -304,6 +304,18 @@ describe("the HEXA page", () => {
     await screen.findByRole("region", { name: "Upgrade priority" });
   });
 
+  it("Full order stays picked when switching characters, while the next one's board loads (v6.1.1)", async () => {
+    show(BOARD, { "GET /hexa/3": BOARD });
+    await userEvent.click(await screen.findByRole("button", { name: "Full order" }));
+    await userEvent.click(screen.getByRole("tab", { name: /PlumBlade/ }));
+    await region("Full upgrade order");
+    expect(screen.getByRole("button", { name: "Full order" }).getAttribute("aria-pressed")).toBe("true");
+    // through a class without a board too
+    await userEvent.click(screen.getByRole("tab", { name: /StarGazer/ }));
+    await userEvent.click(screen.getByRole("tab", { name: /RemyRabbit/ }));
+    await region("Full upgrade order");
+  });
+
   it("the full order: a step affordable but not next is marked so", async () => {
     show({ ...BOARD, order: [step("mastery3", "Wish Unending", 0, 1, 5.33, false, 0), step("mastery1", "Plum Blossom: Storm", 0, 1, 2.06, false, 0)] });
     await userEvent.click(await screen.findByRole("button", { name: "Full order" }));

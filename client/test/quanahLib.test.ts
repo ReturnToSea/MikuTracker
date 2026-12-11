@@ -25,8 +25,9 @@ describe("each group's count", () => {
   it("Pitched, Dawn, Eternal, Arcane: how many are obtained", () => {
     for (const g of ["pitched", "dawn", "eternal", "arcane"]) expect(groupCount(g, [have(0, 0), qItem(), have(5, 1)])).toBe("2 / 3 obtained");
   });
-  it("the Mapae: its prime lines of 2; the rings: how many are at Lv. 5", () => {
-    expect(groupCount("mapae", [qItem({ lines: { lines: 3, prime: 1 } })])).toBe("1 / 2 prime");
+  it("the Mapae: double prime, done or not (v6.1.1: no count of its lines); the rings: how many are at Lv. 5", () => {
+    expect(groupCount("mapae", [qItem({ lines: { lines: 3, prime: 2 } })])).toBe("double prime: not yet");
+    expect(groupCount("mapae", [qItem({ doublePrime: true })])).toBe("double prime: done");
     expect(groupCount("mapae", [])).toBe("");
     const ring = (r: 0 | 4 | 5) => qItem({ ring: true, saved: { have: r > 0, stars: 0, flames: {}, potential: null, ring: r } });
     expect(groupCount("rings", [ring(5), ring(4)])).toBe("1 / 2 at Lv. 5");

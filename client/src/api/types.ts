@@ -27,5 +27,5 @@ export type { StatsBoard } from "../../../server/src/services/stats";
 export type { PitchedColumn, PitchedGrid, PitchedLogView, PitchedOwned, PitchedRow, PitchedVersionView } from "../../../server/src/services/pitched";
 export type { PitchedWeek, WeekClear } from "../../../server/src/calc/pitched";
 export type { QuanahBoard, QuanahCharacterView, QuanahItemOptions, QuanahItemView } from "../../../server/src/services/quanah";
-export type { QuanahProgressBoard } from "../../../server/src/services/quanahProgress";
-export type { PlanBlock, PlanRow, PlanSection } from "../../../server/src/calc/quanahPlan";
+export type { Hours, QuanahProgressBoard } from "../../../server/src/services/quanahProgress";
+export type { QuanahBossView } from "../../../server/src/gameFigures/quanah";

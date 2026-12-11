@@ -1,5 +1,6 @@
 import { hexaInput, quanahCharacterInput, quanahItemInput, quanahOptionsQuery, quanahProgressInput, quanahSettingsInput } from "@miku/shared";
 import { Router } from "express";
+import { quanahBosses } from "../gameFigures/quanah";
 import { currentOwner } from "../owner";
 import { deleteQuanahCharacter, quanahBoard, quanahItemOptions, saveQuanahCharacter, saveQuanahItem } from "../services/quanah";
 import { quanahHexaBoard, quanahProgressBoard, quanahSettings, saveQuanahHexa, saveQuanahProgress, saveQuanahSettings } from "../services/quanahProgress";
@@ -44,6 +45,10 @@ quanahRouter.get("/settings", async (_req, res) => {
 quanahRouter.put("/settings", async (req, res) => {
   await saveQuanahSettings(currentOwner(res), quanahSettingsInput.parse(req.body));
   res.status(204).end();
+});
+// The planner's bosses (v6.1.1): each one's name, ticket and drop, for the Settings page.
+quanahRouter.get("/bosses", (_req, res) => {
+  res.json(quanahBosses());
 });
 quanahRouter.get("/progress", async (_req, res) => {
   res.json(await quanahProgressBoard(currentOwner(res)));

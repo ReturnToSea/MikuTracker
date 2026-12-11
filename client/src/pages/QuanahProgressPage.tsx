@@ -2,13 +2,16 @@ import type { QuanahProgressInput } from "@miku/shared";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useQuanah, useQuanahProgress, useSaveQuanahProgress } from "../api/hooks";
-import type { PlanSection, QuanahProgressBoard } from "../api/types";
-import { doneShare, hoursText, pctText, stretches } from "../lib/quanahProgress";
+import type { Hours, QuanahProgressBoard } from "../api/types";
+import { doneShare, drawn, hoursText, leftText, pctText, stretches } from "../lib/quanahProgress";
 
 // Event World Quanah's Progress page (v6.1.0; layout D2 of tempdata/v61/mockups/): % complete and the hours left
 // by hours, the bar with a tick per section; the sections on the left, the picked one on the right as its
 // Farming / Bossing / Battlesim blocks, each line "name · have / need · hours"; the tickets on hand typed at the
 // top; the Dimensional Skills (a side goal) under the sections.
+
+type Save = (f: (p: QuanahProgressInput) => QuanahProgressInput) => void;
+type Section = QuanahProgressBoard["sections"][number];
 
 const LINK: Record<string, string> = {
   gear: "/event/quanah/gear",
@@ -37,7 +40,7 @@ function Num({ value, label, min, max, onCommit, wide = false }: { value: number
   return <input className={`text-input count${wide ? " wide" : ""}`} type="number" aria-label={label} min={min} max={max} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />;
 }
 
-function Overall({ b, onSave, level }: { b: QuanahProgressBoard; onSave: (p: QuanahProgressInput) => void; level: string }) {
+function Overall({ b, onSave, level }: { b: QuanahProgressBoard; onSave: Save; level: string }) {
   const done = doneShare(b.overall.left, b.overall.total);
   const parts = stretches(b.sections);
   const p = b.progress;
@@ -49,7 +52,7 @@ function Overall({ b, onSave, level }: { b: QuanahProgressBoard; onSave: (p: Qua
         </div>
         <div className="p-stat">
           <b>{hoursText(b.overall.left)}</b>
-          <span>left of {hoursText(b.overall.total)} on average</span>
+          <span>{b.overall.total === "never" ? "" : `left of ${hoursText(b.overall.total)} `}on average</span>
         </div>
         <div className="p-stat">
           <b>{hoursText(b.overall.p90)}</b>
@@ -62,8 +65,8 @@ function Overall({ b, onSave, level }: { b: QuanahProgressBoard; onSave: (p: Qua
         <div className="p-stat">
           <span>Tickets on hand</span>
           <span className="row small">
-            <Num value={p.gold} label="Gold tickets on hand" min={0} max={1_000_000} onCommit={(v) => onSave({ ...p, gold: v })} /> Gold
-            <Num value={p.silver} label="Silver tickets on hand" min={0} max={1_000_000} onCommit={(v) => onSave({ ...p, silver: v })} /> Silver
+            <Num value={p.gold} label="Gold tickets on hand" min={0} max={1_000_000} onCommit={(v) => onSave((p) => ({ ...p, gold: v }))} /> Gold
+            <Num value={p.silver} label="Silver tickets on hand" min={0} max={1_000_000} onCommit={(v) => onSave((p) => ({ ...p, silver: v }))} /> Silver
           </span>
         </div>
       </div>
@@ -100,10 +103,10 @@ function SectionNav({ b, pick, onPick }: { b: QuanahProgressBoard; pick: string;
               <span>{d === 1 ? <span className="tick">✓</span> : pctText(d)}</span>
             </span>
             <span className="p-bar">
-              <i style={{ width: `${(d ?? 0) * 100}%` }} />
+              <i style={{ width: `${drawn(d) * 100}%` }} />
             </span>
             <span className="tiny muted">
-              {hoursText(s.left)} left of {hoursText(s.total)}
+              {leftText(s.left, s.total)}
             </span>
           </button>
         );
@@ -112,7 +115,8 @@ function SectionNav({ b, pick, onPick }: { b: QuanahProgressBoard; pick: string;
   );
 }
 
-function Dimensional({ p, onSave }: { p: QuanahProgressInput; onSave: (p: QuanahProgressInput) => void }) {
+function Dimensional({ p, onSave }: { p: QuanahProgressInput; onSave: Save }) {
+  const setDim = (i: number, c: Partial<QuanahProgressInput["dims"][number]>) => onSave((p) => ({ ...p, dims: p.dims.map((x, j) => (j === i ? { ...x, ...c } : x)) }));
   return (
     <section className="block" aria-label="Dimensional Skills">
       <h2 className="p-h2">Dimensional Skills</h2>
@@ -132,10 +136,7 @@ function Dimensional({ p, onSave }: { p: QuanahProgressInput; onSave: (p: Quanah
                 maxLength={40}
                 onBlur={(e) =>
                   e.target.value.trim() !== d.name &&
-                  onSave({
-                    ...p,
-                    dims: p.dims.map((x, j) => (j === i ? { ...x, name: e.target.value.trim() } : x)),
-                  })
+                  setDim(i, { name: e.target.value.trim() })
                 }
               />
             )}
@@ -144,12 +145,7 @@ function Dimensional({ p, onSave }: { p: QuanahProgressInput; onSave: (p: Quanah
               label={`${d.name || `Additional ${i - 2}`} level`}
               min={0}
               max={10}
-              onCommit={(v) =>
-                onSave({
-                  ...p,
-                  dims: p.dims.map((x, j) => (j === i ? { ...x, level: v } : x)),
-                })
-              }
+              onCommit={(v) => setDim(i, { level: v })}
             />
             <span className="muted">/10</span>
             <span className="p-bar sm">
@@ -162,11 +158,12 @@ function Dimensional({ p, onSave }: { p: QuanahProgressInput; onSave: (p: Quanah
   );
 }
 
-function Section({ s, i, p, onSave }: { s: PlanSection & { total: number | null }; i: number; p: QuanahProgressInput; onSave: (p: QuanahProgressInput) => void }) {
+function SectionView({ s, i, p, onSave }: { s: Section; i: number; p: QuanahProgressInput; onSave: Save }) {
   const d = doneShare(s.left, s.total);
   const blocks = s.blocks.filter((b) => b.rows.length > 0);
   // the longest farming need (shown in gold)
-  const longest = (rows: PlanSection["blocks"][number]["rows"]) => Math.max(...rows.map((r) => r.hours ?? 0));
+  const size = (h: Hours) => (h === "never" ? Infinity : (h ?? 0));
+  const longest = (rows: Section["blocks"][number]["rows"]) => Math.max(...rows.map((r) => size(r.hours)));
   return (
     <section className="block p-sec" aria-label={`${i + 1}. ${s.title}`}>
       <div className="p-sec-head">
@@ -175,26 +172,23 @@ function Section({ s, i, p, onSave }: { s: PlanSection & { total: number | null 
         </h2>
         <div className="right">
           <span className="p-bar sm">
-            <i style={{ width: `${(d ?? 0) * 100}%` }} />
+            <i style={{ width: `${drawn(d) * 100}%` }} />
           </span>
           <b>{pctText(d)}</b>
           <span>
-            {hoursText(s.left)} left of {hoursText(s.total)}
+            {leftText(s.left, s.total)}
           </span>
         </div>
       </div>
       {!s.all && (
         <div className="p-sum3">
-          {(["Farming", "Bossing", "Battlesim"] as const).map((a) => {
-            const b = s.blocks.find((x) => x.activity === a);
-            return (
-              <div key={a}>
-                <span className={`act ${a}`}>{a}</span>
-                <b>{b ? hoursText(b.hours) : "—"}</b>
-                <span className="tiny muted">{b && b.p90 !== b.hours ? `90% ${hoursText(b.p90)}` : ""}</span>
-              </div>
-            );
-          })}
+          {s.blocks.map((b) => (
+            <div key={b.activity}>
+              <span className={`act ${b.activity}`}>{b.activity}</span>
+              <b>{hoursText(b.hours)}</b>
+              <span className="tiny muted">{b.p90 !== b.hours ? `90% ${hoursText(b.p90)}` : ""}</span>
+            </div>
+          ))}
         </div>
       )}
       {blocks.map((b) => (
@@ -206,25 +200,25 @@ function Section({ s, i, p, onSave }: { s: PlanSection & { total: number | null 
             {!s.all && b.p90 !== b.hours && <span className="tiny muted">90% {hoursText(b.p90)}</span>}
           </div>
           {b.rows.map((r) => (
-            <div key={r.name} className={`a-row${b.activity === "Farming" && !s.all && r.hours !== null && r.hours > 0 && r.hours === longest(b.rows) ? " longest" : ""}`}>
+            <div key={r.name} className={`a-row${b.activity === "Farming" && !s.all && size(r.hours) > 0 && size(r.hours) === longest(b.rows) ? " longest" : ""}`}>
               <span>{r.from ? <Link to={LINK[r.from]!}>{r.name}</Link> : r.name}</span>
               <span className="muted">
                 {r.typed === "orbs" ? (
                   <>
-                    <Num value={p.orbs} label="Orbs used" min={0} max={6} onCommit={(v) => onSave({ ...p, orbs: v })} /> / 6
+                    <Num value={p.orbs} label="Orbs used" min={0} max={6} onCommit={(v) => onSave((p) => ({ ...p, orbs: v }))} /> / 6
                   </>
                 ) : (
                   r.have
                 )}
               </span>
-              <span className="h">{r.along ? "" : `${hoursText(r.hours)}${r.p90 !== undefined && r.p90 !== r.hours ? ` · 90% ${hoursText(r.p90)}` : ""}`}</span>
+              <span className="h">{r.along ? "" : hoursText(r.hours)}</span>
             </div>
           ))}
         </div>
       ))}
       {s.key === "s1" && (
         <p className="tiny muted">
-          18/18's hours (typed): <Num value={p.skillHours} label="18/18's hours" min={0} max={10_000} onCommit={(v) => onSave({ ...p, skillHours: v })} /> h
+          18/18's hours (typed): <Num value={p.skillHours} label="18/18's hours" min={0} max={10_000} onCommit={(v) => onSave((p) => ({ ...p, skillHours: v }))} /> h
         </p>
       )}
     </section>
@@ -239,9 +233,9 @@ export function QuanahProgressPage() {
   const b = board.data;
   // the section to show: the first not done, until one's picked
   const [pick, setPick] = useState<string | null>(null);
-  const first = b?.sections.find((s) => (doneShare(s.left, s.total) ?? 0) < 1)?.key ?? b?.sections[0]?.key ?? "s1";
+  const first = b?.sections.find((s) => drawn(doneShare(s.left, s.total)) < 1)?.key ?? b?.sections[0]?.key ?? "s1";
   const shown = pick ?? first;
-  const onSave = (p: QuanahProgressInput) => save.mutate(p);
+  const onSave = save.change;
   return (
     <div className="q-stack">
       <h1 className="visually-hidden">Quanah Progress</h1>
@@ -264,10 +258,10 @@ export function QuanahProgressPage() {
               <SectionNav b={b} pick={shown} onPick={setPick} />
               <Dimensional p={b.progress} onSave={onSave} />
             </div>
-            {b.sections.map((s, i) => (s.key === shown ? <Section key={s.key} s={s} i={i} p={b.progress} onSave={onSave} /> : null))}
+            {b.sections.map((s, i) => (s.key === shown ? <SectionView key={s.key} s={s} i={i} p={b.progress} onSave={onSave} /> : null))}
           </div>
           <p className="tiny muted">
-            Averages, and 90%: the time 9 in 10 players would be done by (stars, rolls and drops simulated). "—": a rate, cost or run time not in <Link to="/event/quanah/settings">Settings</Link> yet.
+            Averages, and 90%: the time 9 in 10 players would be done by (stars, rolls and drops simulated). "—": a rate, cost or run time not in <Link to="/event/quanah/settings">Settings</Link> yet. "never": a rate there is 0 and nothing else gives it.
           </p>
         </>
       )}

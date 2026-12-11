@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCount, countLines, quanahCatalog } from "./quanah";
+import { buildCount, countLines, isDoublePrime, quanahCatalog } from "./quanah";
 
 // A Lv. 160 hat's and weapon's Legendary lines (potential-lines.json, GMS's +1% from Lv. 151), as the
 // service gives them: the first line's (the Legendary values: prime) and any line's (the Unique values too).
@@ -39,6 +39,22 @@ describe("which potential lines count (the owner, 2026-12-09)", () => {
   });
   it("a mage's weapon counts Magic ATT %, not ATT %", () => {
     expect(countLines("wse", ["Magic ATT +13%", "ATT +13%", null], "Bishop", WEAPON_LEGENDARY, false)).toEqual({ lines: 1, prime: 1 });
+  });
+});
+
+describe("double prime: all three lines right, two of them prime (the owner, v6.1.1)", () => {
+  const stat = (...lines: (string | null)[]) => isDoublePrime("stat", lines, "Night Lord", HAT_LEGENDARY, false);
+  it("two Legendary main stat lines and the third main stat too, at either value, in any order", () => {
+    expect(stat("LUK +13%", "LUK +13%", "LUK +10%")).toBe(true);
+    expect(stat("LUK +13%", "LUK +10%", "LUK +13%")).toBe(true);
+    expect(stat("LUK +13%", "LUK +13%", "LUK +13%")).toBe(true);
+  });
+  it("not with one prime, a third line that's missing or another stat, or all stats % (which counts toward 3L)", () => {
+    expect(stat("LUK +13%", "LUK +10%", "LUK +10%")).toBe(false);
+    expect(stat("LUK +13%", "LUK +13%", null)).toBe(false);
+    expect(stat("LUK +13%", "LUK +13%", "STR +10%")).toBe(false);
+    expect(stat("LUK +13%", "LUK +13%", "All Stats +10%")).toBe(false);
+    expect(countLines("stat", ["LUK +13%", "LUK +13%", "All Stats +10%"], "Night Lord", HAT_LEGENDARY, false).lines).toBe(3);
   });
 });
 

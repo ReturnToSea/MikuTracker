@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { QuanahBuild } from "@miku/shared";
+import { QUANAH_BOSSES, type QuanahBoss, type QuanahBuild } from "@miku/shared";
+import { PITCHED_ITEMS } from "./pitched";
 
 // Event World: Quanah (GMS, 2026-11-11 to 2027-03-09 23:59 UTC; v6.0.0). Sources: Nexon's event page
 // (news 47304: Libae's Supercharged Equipment, its Equipment Skills, Star Force to 30, gear that can
@@ -69,6 +70,39 @@ export const QUANAH_RINGS = [
   { key: "ring-restraint", name: "Ring of Restraint", icon: "1113098" },
   { key: "ring-continuous", name: "Continuous Ring", icon: "1113329" },
 ] as const;
+
+// The bosses the Progress page's planner uses (v6.1.1: kept once, here; the owner's, tempdata/v61/PLANNING.md): each
+// one's name, the tickets it takes (how many: Settings) and what it's run for: a Pitched item (its PITCHED_ITEMS id),
+// or a box. Normal Malefic Star's box gives one at random of the 7 items that have a Silver boss of their own.
+export interface QuanahBossFigure {
+  name: string;
+  ticket: "Gold" | "Silver";
+  pitched: string | null;
+  drop: string; // as shown
+}
+const pitchedName = (id: string) => PITCHED_ITEMS.find((i) => i.id === id)!.name;
+const pitchedBoss = (name: string, ticket: "Gold" | "Silver", id: string): QuanahBossFigure => ({ name, ticket, pitched: id, drop: pitchedName(id) });
+export const QUANAH_BOSS_FIGURES: Record<QuanahBoss, QuanahBossFigure> = {
+  normalStar: { name: "Normal Malefic Star", ticket: "Gold", pitched: null, drop: "a Pitched box" },
+  hardLotus: pitchedBoss("Hard Lotus", "Silver", "berserked"),
+  hardDamien: pitchedBoss("Hard Damien", "Silver", "magic_eyepatch"),
+  hardLucid: pitchedBoss("Hard Lucid", "Silver", "dreamy_belt"),
+  hardWill: pitchedBoss("Hard Will", "Silver", "cursed_spellbook"),
+  chaosGloom: pitchedBoss("Chaos Gloom", "Silver", "endless_terror"),
+  hardVerus: pitchedBoss("Hard Verus Hilla", "Silver", "source_of_suffering"),
+  hardDarknell: pitchedBoss("Hard Darknell", "Silver", "commanding_force_earring"),
+  extremeKalos: { name: "Extreme Kalos", ticket: "Gold", pitched: null, drop: "an Eternal box" },
+  extremeLotus: pitchedBoss("Extreme Lotus", "Gold", "total_control"),
+  extremeBlackMage: pitchedBoss("Extreme Black Mage", "Gold", "genesis_badge"),
+  chosenSeren: pitchedBoss("Chosen Seren", "Gold", "mitras_rage"),
+};
+// As the Settings page lists them (GET /api/quanah/bosses).
+export type QuanahBossView = { key: QuanahBoss } & Pick<QuanahBossFigure, "name" | "ticket" | "drop">;
+export const quanahBosses = (): QuanahBossView[] => QUANAH_BOSSES.map((key) => ({ key, name: QUANAH_BOSS_FIGURES[key].name, ticket: QUANAH_BOSS_FIGURES[key].ticket, drop: QUANAH_BOSS_FIGURES[key].drop }));
+// A Pitched item's key on the Quanah Gear tab.
+export const pitchedKey = (id: string) => `pitched-${id}`;
+// Normal Malefic Star's box: its 7 items (Gear tab keys), each with its own boss.
+export const BOX_ITEMS: readonly [key: string, boss: QuanahBoss][] = QUANAH_BOSSES.filter((b) => QUANAH_BOSS_FIGURES[b].ticket === "Silver").map((b) => [pitchedKey(QUANAH_BOSS_FIGURES[b].pitched!), b]);
 
 // Each class's own emblem, its top one (scripts/emblem-data.mjs, from the wiki's Emblem/Classes pages).
 export interface ClassEmblem {

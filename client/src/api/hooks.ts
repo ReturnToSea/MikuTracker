@@ -5,7 +5,7 @@ import { withTick } from "../lib/bosses";
 import { customNumber, withTaskDone } from "../lib/checklist";
 import { detailsAfter, withGear } from "../lib/gear";
 import { api } from "./client";
-import type { PitchedGrid, PitchedLogView, BossBoard, CharacterList, ChecklistBoard, DetailOptions, FamiliarBoard, StatsBoard, FlameGraph, FlamesBoard, GearBoard, HexaBoard, HexaTabs, PotentialBoard, PotentialGraph, StarForceBoard, UpgradesBoard, StarForceDetail, SymbolsBoard, CharacterView, ExpTableView, ProgressView, RefreshStatus, SearchResult, SettingsView, ThemeArt, QuanahBoard, QuanahItemOptions, QuanahProgressBoard } from "./types";
+import type { PitchedGrid, PitchedLogView, BossBoard, CharacterList, ChecklistBoard, DetailOptions, FamiliarBoard, StatsBoard, FlameGraph, FlamesBoard, GearBoard, HexaBoard, HexaTabs, PotentialBoard, PotentialGraph, StarForceBoard, UpgradesBoard, StarForceDetail, SymbolsBoard, CharacterView, ExpTableView, ProgressView, RefreshStatus, SearchResult, SettingsView, ThemeArt, QuanahBoard, QuanahBossView, QuanahItemOptions, QuanahProgressBoard } from "./types";
 
 export const keys = {
   settings: ["settings"],
@@ -38,6 +38,7 @@ export const keys = {
   quanahHexa: ["quanah", "hexa"],
   quanahSettings: ["quanah", "settings"],
   quanahProgress: ["quanah", "progress"],
+  quanahBosses: ["quanah-bosses"],
 } as const;
 // What a character's stat values are worked out from (v4.1.0): its Stats page and HEXA levels; a change
 // there changes the gear pages' numbers.
@@ -305,6 +306,10 @@ export const useHexa = (id: number | undefined) => useQuery({ queryKey: keys.hex
 // Stryker disable next-line ArrayDeclaration: reloading a board no page has asked for changes nothing
 // (`url`: where it's saved, for a board that isn't a roster character's: the Quanah character's HEXA, v6.1.0)
 function useSaveBoard<I, B extends { input: I }>(id: number | undefined, key: (id: number) => readonly unknown[], path: string, also: (id: number) => (readonly unknown[])[] = () => [], url: (id: number) => string = (i) => `/${path}/${i}`) {
+  return useSaveTyped<I, B>(id, key, path, also, url, (b) => b.input, (b, input) => ({ ...b, input }));
+}
+// (`read` and `write`: where what's typed is in what the page loads: Quanah's Settings and Progress, v6.1.1)
+function useSaveTyped<I, B>(id: number | undefined, key: (id: number) => readonly unknown[], path: string, also: (id: number) => (readonly unknown[])[], url: (id: number) => string, read: (b: B) => I, write: (b: B, input: I) => B) {
   const qc = useQueryClient();
   // the change being saved last, and whose (each save carries its character: one queued while another tab
   // is picked still goes to its own; a change on another tab is never made to it)
@@ -323,12 +328,12 @@ function useSaveBoard<I, B extends { input: I }>(id: number | undefined, key: (i
     const k = key(id!);
     const b = qc.getQueryData<B>(k)!;
     const prev = latest.current;
-    const v = { id: id!, input: f(prev !== null && prev.id === id ? prev.input : b.input) };
+    const v = { id: id!, input: f(prev !== null && prev.id === id ? prev.input : read(b)) };
     latest.current = v;
     // a reload under way would bring back the input from before this change
     // Stryker disable next-line ObjectLiteral: cancelling every query cancels this one too; the others the page shows (the tabs, settings) aren't reloading while it's changed
     void qc.cancelQueries({ queryKey: k });
-    qc.setQueryData<B>(k, { ...b, input: v.input });
+    qc.setQueryData<B>(k, write(b, v.input));
     save.mutate(v);
   };
   return { change, error: save.error };
@@ -424,29 +429,12 @@ export const useSaveQuanahItem = () => useQuanahChange(({ key, item }: { key: st
 export const useQuanahHexa = (on: boolean) => useQuery({ queryKey: keys.quanahHexa, queryFn: () => api<HexaBoard>("/quanah/hexa"), enabled: on, refetchOnWindowFocus: false });
 export const useSaveQuanahHexa = () => useSaveBoard<HexaInput, HexaBoard>(0, () => keys.quanahHexa, "quanah-hexa", () => [keys.quanahProgress], () => "/quanah/hexa");
 export const useQuanahSettings = () => useQuery({ queryKey: keys.quanahSettings, queryFn: () => api<QuanahSettingsInput>("/quanah/settings") });
-export const useQuanahProgress = (on: boolean) => useQuery({ queryKey: keys.quanahProgress, queryFn: () => api<QuanahProgressBoard>("/quanah/progress"), enabled: on });
-// Settings and the Progress page's typed figures: shown at once, saved in order, the boards loaded again.
-export function useSaveQuanahSettings() {
-  const qc = useQueryClient();
-  return useMutation({
-    scope: { id: "quanah-settings" },
-    mutationFn: (input: QuanahSettingsInput) => api<void>("/quanah/settings", { method: "PUT", body: input }),
-    onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: keys.quanahSettings });
-      qc.setQueryData(keys.quanahSettings, input);
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: ["quanah"] }),
-  });
-}
-export function useSaveQuanahProgress() {
-  const qc = useQueryClient();
-  return useMutation({
-    scope: { id: "quanah-progress" },
-    mutationFn: (input: QuanahProgressInput) => api<void>("/quanah/progress", { method: "PUT", body: input }),
-    onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: keys.quanahProgress });
-      qc.setQueryData<QuanahProgressBoard>(keys.quanahProgress, (b) => b && { ...b, progress: input });
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.quanahProgress }),
-  });
-}
+// (worked out from simulated players: not again each time the window comes back, v6.1.1)
+export const useQuanahProgress = (on: boolean) => useQuery({ queryKey: keys.quanahProgress, queryFn: () => api<QuanahProgressBoard>("/quanah/progress"), enabled: on, refetchOnWindowFocus: false });
+// The planner's bosses (names, tickets, drops): the server's figures, the same until a new version.
+export const useQuanahBosses = () => useQuery({ queryKey: keys.quanahBosses, queryFn: () => api<QuanahBossView[]>("/quanah/bosses"), staleTime: Infinity });
+// Settings and the Progress page's typed figures, saved the HEXA page's way (v6.1.1: quick edits all count).
+export const useSaveQuanahSettings = () =>
+  useSaveTyped<QuanahSettingsInput, QuanahSettingsInput>(0, () => keys.quanahSettings, "quanah-settings", () => [keys.quanahProgress], () => "/quanah/settings", (b) => b, (_b, input) => input);
+export const useSaveQuanahProgress = () =>
+  useSaveTyped<QuanahProgressInput, QuanahProgressBoard>(0, () => keys.quanahProgress, "quanah-progress", () => [], () => "/quanah/progress", (b) => b.progress, (b, progress) => ({ ...b, progress }));

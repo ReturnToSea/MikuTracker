@@ -412,6 +412,8 @@ export function HexaPage() {
   const board = useHexa(c?.known ? c.id : undefined);
   const save = useSaveHexa(c?.id);
   const onSave = save.change;
+  // (kept here, not in the body: that's taken down while another character's board loads)
+  const [view, setView] = useState<HexaView>("tracker");
   const b = board.data;
   return (
     <div className="hexa-page">
@@ -425,26 +427,22 @@ export function HexaPage() {
       {(tabs.isPending || (c?.known && board.isPending)) && <p className="notice muted block">Loading…</p>}
       {list?.length === 0 && <NoCharacters world={world} />}
       {c && !c.known && <p className="notice block">{c.shine ? `${c.job} is a SHINE class: it has Erda Link instead of the HEXA Matrix.` : `HEXA for ${c.job} isn't in the figures yet.`}</p>}
-      {c?.known && b?.known && (
-        <>
-          <HexaBody b={b} onSave={onSave} />
-        </>
-      )}
+      {c?.known && b?.known && <HexaBody b={b} onSave={onSave} view={view} onView={setView} />}
     </div>
   );
 }
 
 // The page's body for a worked-out board: the Tracker and Full order views (the Quanah HEXA tab's too: `perHour`).
-export function HexaBody({ b, onSave, perHour = false }: { b: HexaBoard; onSave: Save; perHour?: boolean }) {
-  const [view, setView] = useState<"tracker" | "order">("tracker");
+export type HexaView = "tracker" | "order";
+export function HexaBody({ b, onSave, view, onView, perHour = false }: { b: HexaBoard; onSave: Save; view: HexaView; onView: (v: HexaView) => void; perHour?: boolean }) {
   return (
     <PerHour.Provider value={perHour}>
       <div className="hexa-view">
         <div className="segmented" role="group" aria-label="View">
-          <button type="button" aria-pressed={view === "tracker"} onClick={() => setView("tracker")}>
+          <button type="button" aria-pressed={view === "tracker"} onClick={() => onView("tracker")}>
             Tracker
           </button>
-          <button type="button" aria-pressed={view === "order"} onClick={() => setView("order")}>
+          <button type="button" aria-pressed={view === "order"} onClick={() => onView("order")}>
             Full order
           </button>
         </div>

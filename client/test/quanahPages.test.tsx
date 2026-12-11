@@ -1,9 +1,10 @@
-import { HEXA_DEFAULTS, QUANAH_PROGRESS_DEFAULTS, QUANAH_SETTINGS_DEFAULTS, type QuanahProgressInput, type QuanahSettingsInput } from "@miku/shared";
+import { HEXA_DEFAULTS, QUANAH_BOSSES, QUANAH_PROGRESS_DEFAULTS, QUANAH_SETTINGS_DEFAULTS, type QuanahProgressInput, type QuanahSettingsInput } from "@miku/shared";
+import { focusManager } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { App } from "../src/App";
-import type { PlanSection, QuanahBoard, QuanahProgressBoard } from "../src/api/types";
+import type { QuanahBoard, QuanahBossView, QuanahProgressBoard } from "../src/api/types";
 import { BOARD as HEXA } from "./hexaFixtures";
 import { BASE_ROUTES, fakeServer, renderWithApp } from "./server";
 
@@ -14,7 +15,7 @@ const NL = { name: "QuanahLeek", job: "Night Lord" as const, level: 276, build: 
 const NONE: QuanahBoard = { ends: "2027-03-09T23:59:00Z", character: null, sections: [], build: null };
 const MINE: QuanahBoard = { ...NONE, character: { ...NL, createdAt: "2026-12-09T12:00:00.000Z" } };
 
-type Sec = PlanSection & { total: number | null };
+type Sec = QuanahProgressBoard["sections"][number];
 const s1: Sec = { key: "s1", title: "18/18", all: false, left: 0, total: 14, p90: 0, blocks: [{ activity: "Farming", where: "Proving Fields 1-1 / 1-2", hours: 0, p90: 0, rows: [{ name: "Skill lines", have: "18 / 18", hours: 0, from: "gear" }] }] };
 const s2: Sec = {
   key: "s2",
@@ -62,7 +63,11 @@ const s4: Sec = { key: "s4", title: "Post-endgame", all: false, left: null, tota
 const PROGRESS: QuanahProgressBoard = { progress: { ...structuredClone(QUANAH_PROGRESS_DEFAULTS), gold: 4, orbs: 2 }, sections: [s1, s2, s3, s4], overall: { total: null, left: null, p90: null } };
 const KNOWN: QuanahProgressBoard = { ...PROGRESS, sections: [s1, s2, s3, { ...s4, left: 10, total: 20, p90: 12 }], overall: { total: 136, left: 66, p90: 120 } };
 
-const routes = (board: QuanahBoard, progress: QuanahProgressBoard = PROGRESS) => ({ ...BASE_ROUTES, "GET /quanah": board, "GET /quanah/progress": progress, "PUT /quanah/progress": undefined, "GET /quanah/settings": QUANAH_SETTINGS_DEFAULTS, "PUT /quanah/settings": undefined, "GET /quanah/hexa": HEXA, "PUT /quanah/hexa": undefined });
+const BOSSES: QuanahBossView[] = QUANAH_BOSSES.map((key) => ({ key, name: key, ticket: "Silver", drop: "a drop" }));
+Object.assign(BOSSES[0]!, { name: "Normal Malefic Star", ticket: "Gold", drop: "a Pitched box" });
+Object.assign(BOSSES[3]!, { name: "Hard Lucid", drop: "Dreamy Belt" });
+Object.assign(BOSSES[8]!, { name: "Extreme Kalos", ticket: "Gold", drop: "an Eternal box" });
+const routes = (board: QuanahBoard, progress: QuanahProgressBoard = PROGRESS) => ({ ...BASE_ROUTES, "GET /quanah": board, "GET /quanah/progress": progress, "PUT /quanah/progress": undefined, "GET /quanah/settings": QUANAH_SETTINGS_DEFAULTS, "PUT /quanah/settings": undefined, "GET /quanah/bosses": BOSSES, "GET /quanah/hexa": HEXA, "PUT /quanah/hexa": undefined });
 const type = async (label: string, text: string) => {
   const box = screen.getByLabelText(label);
   await userEvent.clear(box);
@@ -149,6 +154,98 @@ describe("the Quanah Progress tab", () => {
   });
 });
 
+// Each save finishes when the test says; the fake server's answers never change (as a reload of older figures looks).
+const heldSaves = () => {
+  const finish: (() => void)[] = [];
+  return { finish, hold: () => new Promise((r) => finish.push(() => r(undefined))) };
+};
+const gets = (s: ReturnType<typeof fakeServer>, path: string) => s.calls.filter((c) => c.method === "GET" && c.path === path).length;
+
+describe("quick edits all count (v6.1.1)", () => {
+  it("Settings: each built on the one before, even when a save finishes in between; loaded again only after the last", async () => {
+    const { finish, hold } = heldSaves();
+    const s = fakeServer({ ...routes(MINE), "PUT /quanah/settings": hold });
+    renderWithApp(<App />, "/event/quanah/settings");
+    await screen.findByRole("region", { name: "Bosses" });
+    await type("Levelling Battlesim: EXP an hour", "5");
+    await type("Levelling Battlesim: Crystals an hour", "6");
+    await waitFor(() => expect(finish).toHaveLength(1));
+    finish[0]!();
+    await waitFor(() => expect(finish).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 50)); // (a reload, if one was asked for, would be in by now)
+    expect(gets(s, "/quanah/settings")).toBe(1);
+    await type("Levelling Battlesim: Gold tickets an hour", "7");
+    finish[1]!();
+    await waitFor(() => expect(finish).toHaveLength(3));
+    expect((s.sent("PUT", "/quanah/settings") as QuanahSettingsInput[])[2]!.rates.levelSim).toMatchObject({ exp: 5, crystals: 6, gold: 7 });
+    finish[2]!();
+    await waitFor(() => expect(gets(s, "/quanah/settings")).toBe(2));
+  });
+  it("Progress: the same", async () => {
+    const { finish, hold } = heldSaves();
+    const s = fakeServer({ ...routes(MINE), "PUT /quanah/progress": hold });
+    renderWithApp(<App />, "/event/quanah/progress");
+    await screen.findByRole("region", { name: "2. Lv. 281" });
+    await type("Gold tickets on hand", "12");
+    await type("Silver tickets on hand", "30");
+    await waitFor(() => expect(finish).toHaveLength(1));
+    finish[0]!();
+    await waitFor(() => expect(finish).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 50));
+    await type("Orbs used", "5");
+    finish[1]!();
+    await waitFor(() => expect(finish).toHaveLength(3));
+    expect(s.sent("PUT", "/quanah/progress")[2]).toMatchObject({ gold: 12, silver: 30, orbs: 5 });
+    finish[2]!();
+    await waitFor(() => expect(gets(s, "/quanah/progress")).toBe(2));
+  });
+});
+
+describe("never, and what isn't known (v6.1.1)", () => {
+  it('"never" on the line, the section and the whole', async () => {
+    const no: QuanahProgressBoard = structuredClone(PROGRESS);
+    Object.assign(no.sections[3]!, { left: "never", total: "never", p90: "never" });
+    Object.assign(no.sections[3]!.blocks[0]!, { hours: "never", p90: "never" });
+    Object.assign(no.sections[3]!.blocks[0]!.rows[0]!, { hours: "never" });
+    no.overall = { total: "never", left: "never", p90: "never" };
+    fakeServer(routes(MINE, no));
+    renderWithApp(<App />, "/event/quanah/progress");
+    const overall = within(await screen.findByRole("region", { name: "Overall" }));
+    expect(overall.getAllByText("never")).toHaveLength(3); // %, left, 90%
+    await userEvent.click(screen.getByRole("button", { name: /4\. Post-endgame/ }));
+    const sec = within(screen.getByRole("region", { name: "4. Post-endgame" }));
+    expect(sec.getByText("Level").closest(".a-row")!.textContent).toContain("never");
+    expect(sec.queryByText("—")).toBeNull();
+  });
+  it("a section shows only the activities it has (no — for one that isn't part of it)", async () => {
+    fakeServer(routes(MINE, KNOWN));
+    renderWithApp(<App />, "/event/quanah/progress");
+    await userEvent.click(await screen.findByRole("button", { name: /3\. 3-2/ }));
+    const sums = [...screen.getByRole("region", { name: "3. 3-2 / 3-3 farming" }).querySelectorAll(".p-sum3 > div")].map((d) => d.textContent);
+    expect(sums).toHaveLength(2);
+    expect(sums.join()).not.toContain("Battlesim");
+  });
+  it("Settings loads again when coming back to the window (another tab may have changed it)", async () => {
+    const s = fakeServer(routes(MINE));
+    renderWithApp(<App />, "/event/quanah/settings");
+    await screen.findByRole("region", { name: "Bosses" });
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    focusManager.setFocused(undefined);
+    await waitFor(() => expect(gets(s, "/quanah/settings")).toBe(2));
+  });
+  it("coming back to the window doesn't work the page out again", async () => {
+    const s = fakeServer(routes(MINE));
+    renderWithApp(<App />, "/event/quanah/progress");
+    await screen.findByRole("region", { name: "Overall" });
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    focusManager.setFocused(undefined);
+    await waitFor(() => expect(gets(s, "/quanah")).toBeGreaterThan(1)); // (the character's board does load again)
+    expect(gets(s, "/quanah/progress")).toBe(1);
+  });
+});
+
 describe("the Quanah Settings tab", () => {
   const sent = (s: ReturnType<typeof fakeServer>) => s.sent("PUT", "/quanah/settings") as QuanahSettingsInput[];
   it("a rate typed (commas fine) or emptied is saved; text that isn't a number goes back, nothing sent", async () => {
@@ -178,6 +275,44 @@ describe("the Quanah Settings tab", () => {
     await waitFor(() => expect(sent(s)[2]!.mapaePerStarRun).toBe(4));
     await userEvent.click(screen.getByRole("checkbox", { name: /Safeguard the Eternal hat/ }));
     await waitFor(() => expect(sent(s)[3]!.safeguardEasyEternals).toBe(true));
+  });
+  it("a box that must have a number goes back to the saved one, nothing sent: emptied, too small, too big (v6.1.1)", async () => {
+    const s = fakeServer(routes(MINE));
+    renderWithApp(<App />, "/event/quanah/settings");
+    await screen.findByRole("region", { name: "Bosses" });
+    const back = async (label: string, bad: string[], saved: string) => {
+      for (const v of bad) {
+        await type(label, v);
+        expect([label, v, (screen.getByLabelText(label) as HTMLInputElement).value]).toEqual([label, v, saved]);
+      }
+    };
+    await back("Hard Lucid: tickets a run", [" ", "11", "-1"], "2");
+    await back("Hard Lucid: runs per drop", [" ", "0", "0.5", "1000001"], "200");
+    await back("Hard Lucid: time a run (m:ss)", ["0:00", "20:00:00", "36001"], "");
+    await back("Normal Malefic Star: Mapae Fragments a run", [" ", "1001"], "3");
+    await back("Grindstones a ring, Lv. 4 to 5", [" ", "1001"], "10");
+    await userEvent.click(screen.getByRole("button", { name: "Costs" }));
+    await back("A cube (a potential roll, like a Bright Cube)", [" "], "20");
+    await back("A flame", [" "], "10");
+    await back("The Mapae: a potential roll", [" "], "2");
+    expect(sent(s)).toEqual([]);
+  });
+  it("a whole number where one's needed: rounded, the box showing what's saved", async () => {
+    const s = fakeServer(routes(MINE));
+    renderWithApp(<App />, "/event/quanah/settings");
+    await screen.findByRole("region", { name: "Bosses" });
+    await type("Hard Lucid: tickets a run", "2.4");
+    expect((screen.getByLabelText("Hard Lucid: tickets a run") as HTMLInputElement).value).toBe("2");
+    expect(sent(s)).toEqual([]);
+    await type("Hard Lucid: tickets a run", "2.6");
+    await waitFor(() => expect(sent(s)[0]!.bosses.hardLucid.tickets).toBe(3));
+  });
+  it("each boss's name, ticket and drop: the server's", async () => {
+    fakeServer(routes(MINE));
+    renderWithApp(<App />, "/event/quanah/settings");
+    const cells = within(await screen.findByRole("region", { name: "Bosses" })).getAllByRole("row").map((r) => [...r.querySelectorAll("td")].map((d) => d.textContent));
+    expect(cells[1]!.slice(0, 2)).toEqual(["Normal Malefic Star", "Gold"]);
+    expect(cells[4]![4]).toBe("Dreamy Belt");
   });
   it("the Costs tab: Star Force a tap by item level and star, the Mapae's in fragments; a cube's cost", async () => {
     const s = fakeServer(routes(MINE));
