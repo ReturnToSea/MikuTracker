@@ -9,13 +9,15 @@ import { boomDropTo, MODES, MVP_DISCOUNT, MVP_UP_TO, type MvpTier, PLUS_ONE_UP_T
 export interface SfOptions {
   events: readonly SfEvent[];
   mvp: MvpTier;
-  // v6.1.0: a tap's cost at each star in place of the meso formula (Quanah's Crystals, typed in its Settings);
-  // the modes' multipliers and Safeguard apply to it the same way
-  tapCost?: (star: number) => number;
+  // v6.2.0: what a tap costs at each star, each way (its place in `choices`), in place of the meso formula: Quanah's,
+  // typed in its Settings
+  costs?: (star: number, way: number) => number;
 }
 // An item's fixed modes (its checkboxes): "1144" = Mode 1 up to 20★, then Mode 4 for 20→22★ (no
 // Safeguard); "4444" = Safeguard on 15→18★, Mode 4 for 18→22★. Null: the cheapest per star.
 export type Preset = "1144" | "4444" | null;
+// v6.2.0: or its own pick at each star (a Quanah item's)
+export type Picks = Readonly<Record<number, string>>;
 const PRESETS: Readonly<Record<"1144" | "4444", Readonly<Record<number, string>>>> = {
   "1144": { 15: "Mode 1", 16: "Mode 1", 17: "Mode 1", 18: "Mode 1", 19: "Mode 1", 20: "Mode 4", 21: "Mode 4" },
   "4444": {
@@ -44,7 +46,7 @@ export interface Choice {
 export function choices(star: number, level: number, o: SfOptions): Choice[] {
   const has = (e: SfEvent) => o.events.includes(e);
   const discount = (has("thirtyOff") ? 0.7 : 1) * (star <= MVP_UP_TO ? 1 - MVP_DISCOUNT[o.mvp] : 1);
-  const base = o.tapCost ? o.tapCost(star) : tapCost(star, level);
+  const base = tapCost(star, level);
   if (has("fiveTenFifteen") && (star === 5 || star === 10 || star === 15)) return [{ pick: "—", cost: Math.round(base * discount), success: 1, boom: 0 }];
   // (used on the modes' stars, 15–21★, all within the reduction's reach: up to 21★)
   const fewer = has("fewerBooms") ? 0.7 : 1;
@@ -55,7 +57,8 @@ export function choices(star: number, level: number, o: SfOptions): Choice[] {
       [{ pick: "—", cost: Math.round(base * discount), success: STAR_RATES[star]![0], boom: STAR_RATES[star]![1] }];
   // Safeguard's extra isn't discounted (Nexon: "Mesos used to safeguard are not eligible")
   if (SAFEGUARD_STARS.includes(star)) out.push({ pick: "Safeguard", cost: Math.round(base * (discount + SAFEGUARD_EXTRA)), success: STAR_RATES[star]![0], boom: 0 });
-  return out;
+  const { costs } = o;
+  return costs ? out.map((c, way) => ({ ...c, cost: costs(star, way) })) : out;
 }
 
 // The stars a success at `star` reaches: 2 at 10★ or below with the +1 event, within the item's limit.
@@ -66,15 +69,17 @@ export interface Tap extends Choice {
   star: number;
   avgCost: number; // to clear it once, climbs back after booms included
   avgBooms: number;
+  avgTaps: number;
 }
-export function taps(level: number, max: number, o: SfOptions, boomCost: number, preset: Preset): Tap[] {
+export function taps(level: number, max: number, o: SfOptions, boomCost: number, preset: Preset | Picks): Tap[] {
   const out: Tap[] = [];
+  const picks: Picks | null = typeof preset === "string" ? PRESETS[preset as "1144" | "4444"] : preset;
   // the average climb from a drop star up to `s` (the stars a boom drops to are all above 10★, where
   // each success adds one star)
-  const climb = (from: number, to: number, key: "avgCost" | "avgBooms") => out.slice(from, to).reduce((a, t) => a + t[key], 0);
+  const climb = (from: number, to: number, key: "avgCost" | "avgBooms" | "avgTaps") => out.slice(from, to).reduce((a, t) => a + t[key], 0);
   for (let star = 0; star < max; star++) {
     const all = choices(star, level, o);
-    const fixed = preset ? PRESETS[preset][star] : undefined;
+    const fixed = picks?.[star];
     const list = fixed ? all.filter((c) => c.pick === fixed) : all;
     let best: Tap | null = null;
     for (const c of list.length ? list : all) {
@@ -82,7 +87,7 @@ export function taps(level: number, max: number, o: SfOptions, boomCost: number,
       const avgCost = (c.cost + c.boom * (climb(d, star, "avgCost") + boomCost)) / c.success;
       const avgBooms = (c.boom * (1 + climb(d, star, "avgBooms"))) / c.success;
       // Stryker disable next-line EqualityOperator: two different picks never cost exactly the same on average
-      if (!best || avgCost < best.avgCost) best = { ...c, star, avgCost, avgBooms };
+      if (!best || avgCost < best.avgCost) best = { ...c, star, avgCost, avgBooms, avgTaps: (1 + c.boom * climb(d, star, "avgTaps")) / c.success };
     }
     out.push(best!);
   }
@@ -168,7 +173,7 @@ export function random(seed: number): () => number {
 // it costs (taps until it succeeds; a boom adds the boom cost and a climb back drawn from the samples
 // of the stars below, each with its own luck, instead of re-tapping them). A run's total is one sample
 // of each row added up. Checked against tapping every run out (same medians, percentiles and booms).
-export function simulate(tapList: Tap[], rowList: Row[], target: number, boomCost: number, runs: number, seed: number): { costs: Float64Array; booms: Int32Array } {
+export function simulate(tapList: Tap[], rowList: Row[], target: number, boomCost: number, runs: number, seed: number): { costs: Float64Array; booms: Int32Array; taps: Int32Array } {
   const rnd = random(seed);
   const path = rowList.filter((r) => r.to <= target);
   // the path's stars, and every star from 12★ (where a boom's climb back can start: a boom never drops
@@ -177,17 +182,21 @@ export function simulate(tapList: Tap[], rowList: Row[], target: number, boomCos
   for (let s = 12; s < target; s++) stars.add(s);
   const cost = new Map<number, Float64Array>();
   const booms = new Map<number, Int32Array>();
+  const tapped = new Map<number, Int32Array>();
   for (const s of [...stars].sort((a, b) => a - b)) {
     const t = tapList[s]!;
     const d = boomDropTo(s);
     const cs = new Float64Array(runs);
     const bs = new Int32Array(runs);
+    const ts = new Int32Array(runs);
     // Stryker disable next-line EqualityOperator: one more sample past the end is dropped (a fixed-size array)
     for (let j = 0; j < runs; j++) {
       let c = 0;
       let b = 0;
+      let n = 0;
       for (;;) {
         c += t.cost;
+        n += 1;
         const u = rnd();
         // Stryker disable next-line EqualityOperator: u is never exactly a rate (a continuous draw)
         if (u < t.success) break;
@@ -199,25 +208,30 @@ export function simulate(tapList: Tap[], rowList: Row[], target: number, boomCos
             const i = Math.floor(rnd() * runs);
             c += cost.get(k)![i]!;
             b += booms.get(k)![i]!;
+            n += tapped.get(k)![i]!;
           }
         }
       }
       cs[j] = c;
       bs[j] = b;
+      ts[j] = n;
     }
     cost.set(s, cs);
     booms.set(s, bs);
+    tapped.set(s, ts);
   }
   const total = new Float64Array(runs);
   const totalBooms = new Int32Array(runs);
+  const totalTaps = new Int32Array(runs);
   for (const r of path) {
     // Stryker disable next-line EqualityOperator: one more past the end is dropped (a fixed-size array)
     for (let j = 0; j < runs; j++) {
       total[j]! += cost.get(r.from)![j]!;
       totalBooms[j]! += booms.get(r.from)![j]!;
+      totalTaps[j]! += tapped.get(r.from)![j]!;
     }
   }
-  return { costs: total, booms: totalBooms };
+  return { costs: total, booms: totalBooms, taps: totalTaps };
 }
 
 // The share of runs at or below `q` (a sorted list): the value 100·q% of runs stay at or under.

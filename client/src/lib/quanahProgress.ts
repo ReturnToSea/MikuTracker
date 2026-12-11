@@ -11,8 +11,8 @@ export function hoursText(h: Hours | undefined): string {
   return h < 9.95 ? `${h.toFixed(1)} h` : `${Math.round(h).toLocaleString("en-US")} h`;
 }
 
-// "12 h left of 14 h"; just "never" when what's left can't be reached, and no "of never".
-export const leftText = (left: Hours, total: Hours): string => (left === "never" ? left : `${hoursText(left)} left${total === "never" ? "" : ` of ${hoursText(total)}`}`);
+// What's left of a section: "12 h left", "never".
+export const leftText = (left: Hours): string => (left === "never" ? left : `${hoursText(left)} left`);
 
 // How much of a stretch is done, by hours (0–1): 1 when there's nothing to do; null when it isn't known (or the
 // whole from the start can't be reached: no share of that); "never" when what's left can't be.
@@ -48,4 +48,35 @@ export function stretches(sections: { left: Hours; total: Hours }[]): Stretch[] 
     at += width;
     return out;
   });
+}
+
+// ── v6.2.0: upgrading's times, the Mapae's percentiles, the time left in the event ──
+// A short time: minutes under an hour ("12 min"), else as hoursText.
+export const timeText = (h: Hours): string => (typeof h === "number" && h > 0 && h < 0.995 ? `${Math.max(1, Math.round(h * 60))} min` : hoursText(h));
+
+// What a target is called: "average", "75th percentile", "91st percentile", "99.5th percentile".
+export function percentileText(at: number | "average"): string {
+  if (at === "average") return at;
+  const last = Number.isInteger(at) ? at % 10 : 0;
+  const teen = Math.floor(at / 10) % 10 === 1;
+  return `${at}${!teen && last === 1 ? "st" : !teen && last === 2 ? "nd" : !teen && last === 3 ? "rd" : "th"} percentile`;
+}
+
+const DAY = 86_400_000;
+// The days left until the event ends (a part of a day counts as one; 0: it's over).
+export const daysLeft = (ends: string, now: Date): number => Math.max(0, Math.ceil((Date.parse(ends) - now.getTime()) / DAY));
+// The hours a day it takes to be done by then, "—" when it isn't known or the event is over.
+export function paceText(left: Hours, ends: string, now: Date): string {
+  if (left === "never") return left;
+  const ms = Date.parse(ends) - now.getTime();
+  return left === null || ms <= 0 ? "—" : `${(left / (ms / DAY)).toFixed(1)} h a day`;
+}
+// The day it's done playing so many hours a day, and whether that's after the event; null: not known, or no hours typed.
+export function finish(left: Hours, hoursADay: number, ends: string, now: Date): { text: string; late: boolean } | null {
+  if (typeof left !== "number" || (hoursADay <= 0 && left > 0)) return null;
+  const at = new Date(now.getTime() + (left > 0 ? (left / hoursADay) * DAY : 0));
+  if (Number.isNaN(at.getTime())) return null; // (too far off to be a date)
+  const end = new Date(ends);
+  const far = at.getFullYear() > end.getFullYear();
+  return { text: at.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(far ? { year: "numeric" } : {}) }), late: at > end };
 }

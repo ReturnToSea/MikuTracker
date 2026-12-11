@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { useHexa, useHexaTabs, useRefreshStatus, useSaveHexa, useSettings, useUpdateSettings } from "../api/hooks";
 import type { HexaBoard, HexaOrderStep } from "../api/types";
 import { GearTop, NoCharacters, useGearCharacter } from "../components/GearTop";
-import { approx, dateAfter, doneShare, dungeonLabels, formatCount, formatDays, formatHours, HEXA_GROUPS, levelsText, lineMax, nodeTag, perWeekOf, rankOf, readyHours, readyText, sameLines, shortName, STAT_LABELS, statChoices, stepLabel, unlockedOf, wantedOf, withAllDesired, withLevel, withStatLine, withStatPick, withStatUnlocked } from "../lib/hexa";
+import { approx, dateAfter, doneShare, dungeonLabels, formatCount, formatDays, HEXA_GROUPS, hoursAt, levelsText, lineMax, nodeTag, perWeekOf, rankOf, readyFrags, readyText, sameLines, shortName, STAT_LABELS, statChoices, stepLabel, unlockedOf, wantedOf, withAllDesired, withLevel, withStatLine, withStatPick, withStatUnlocked } from "../lib/hexa";
 import { formatFd } from "../lib/upgrades";
 
 type Save = (f: (input: HexaInput) => HexaInput) => void;
@@ -11,10 +11,18 @@ type Icons = HexaBoard["icons"];
 
 // A whole number typed in a box: saved on Enter or leaving the box (rounded, kept within its range; the box
 // then shows what's saved); anything else goes back.
-// v6.1.0: the Quanah HEXA tab: the same page, its fragments counted per hour of farming (times in hours).
-const PerHour = createContext(false);
+// v6.1.0: the Quanah HEXA tab: the same page without a day's farming (v6.2.0): the fragments each step still needs, and
+// the hours of what's left at each activity's rate (its name and fragments an hour, from Quanah's Settings).
+export type FarmRates = readonly (readonly [string, number | null])[];
+const Farming = createContext<FarmRates | null>(null);
 function useReady(): (days: number | null, now: Date) => string {
-  return useContext(PerHour) ? (h) => readyHours(h) : readyText;
+  return useContext(Farming) ? (frags) => readyFrags(frags) : readyText;
+}
+// The same in a sentence: "ready Nov 13", "ready now"; the Quanah tab's "1,234 more".
+function useReadyPhrase(): (days: number | null, now: Date) => string {
+  const ready = useReady();
+  const farming = useContext(Farming) !== null;
+  return (days, now) => (farming && days !== null && days > 0 ? `${ready(days, now)} more` : `ready ${ready(days, now)}`);
 }
 
 function NumBox({ value, label, min, max, onCommit, wide = false }: { value: number; label: string; min: number; max: number; onCommit: (n: number) => void; wide?: boolean }) {
@@ -200,9 +208,10 @@ function Progress({ b, onSave }: { b: HexaBoard; onSave: Save }) {
 // much comes in and how long to everything wanted.
 function Fragments({ b, onSave }: { b: HexaBoard; onSave: Save }) {
   const when = dateAfter(b.fragments.days, new Date());
-  const perHour = useContext(PerHour);
-  if (perHour) {
-    // (the input's per-day box is per hour here; no Erda's Request or Epic Dungeon in Quanah)
+  const farming = useContext(Farming);
+  if (farming) {
+    // (one fragment a day comes in there, so the days left are the fragments left)
+    const left = b.fragments.days;
     return (
       <section className="block" aria-label="Fragment calculator">
         <h2 className="hexa-calc-title">
@@ -213,15 +222,30 @@ function Fragments({ b, onSave }: { b: HexaBoard; onSave: Save }) {
           <label>
             Owned <NumBox value={b.input.owned} label="Fragments owned" min={0} max={10_000_000} wide onCommit={(v) => onSave((i) => ({ ...i, owned: v }))} />
           </label>
-          <label>
-            Per hour <NumBox value={b.input.perDay} label="Fragments an hour of farming" min={0} max={100_000} onCommit={(v) => onSave((i) => ({ ...i, perDay: v }))} />
-          </label>
-        </div>
-        <p className="hexa-calc-out small muted" role="status">
-          <span>
-            Everything wanted: <b>{formatHours(b.fragments.days)}</b>
+          <span role="status">
+            Everything wanted: <b>{left === null ? "—" : left <= 0 ? "enough" : `${formatCount(left)} more`}</b>
           </span>
-        </p>
+        </div>
+        {farming.length > 0 && (
+          <table className="p-parts hexa-farm">
+            <thead>
+              <tr>
+                <th>Fragments from</th>
+                <th className="num">An hour</th>
+                <th className="num">What's left</th>
+              </tr>
+            </thead>
+            <tbody>
+              {farming.map(([name, anHour]) => (
+                <tr key={name}>
+                  <td>{name}</td>
+                  <td className="num">{anHour === null ? "—" : formatCount(anHour)}</td>
+                  <td className="num">{hoursAt(left, anHour)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
     );
   }
@@ -269,6 +293,8 @@ function Fragments({ b, onSave }: { b: HexaBoard; onSave: Save }) {
 function Priority({ b }: { b: HexaBoard }) {
   const now = new Date();
   const ready = useReady();
+  const phrase = useReadyPhrase();
+  const farming = useContext(Farming) !== null;
   const [next, ...rest] = b.priority;
   return (
     <section className="block hexa-side" aria-label="Upgrade priority">
@@ -295,7 +321,7 @@ function Priority({ b }: { b: HexaBoard }) {
             </div>
             <div className="hexa-next-row">
               <span className="tiny muted">
-                {levelsText(next)} · ready {ready(next.days, now)}
+                {levelsText(next)} · {phrase(next.days, now)}
               </span>
               <Mats icons={b.icons} cost={next.cost} prefix={approx(!next.estimate.cost)} />
             </div>
@@ -309,7 +335,7 @@ function Priority({ b }: { b: HexaBoard }) {
                   <th className="num">{b.icons.erda ? <img className="hexa-th" src={b.icons.erda} alt="Sol Erda" /> : "Sol Erda"}</th>
                   <th className="num">{b.icons.frags ? <img className="hexa-th" src={b.icons.frags} alt="Fragments" /> : "Fragments"}</th>
                   <th className="num">FD</th>
-                  <th className="num">Ready</th>
+                  <th className="num">{farming ? "Needs" : "Ready"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -345,7 +371,7 @@ function Priority({ b }: { b: HexaBoard }) {
 
 // One step of the full order, its details shown on hover (or focus).
 function Step({ s, n, state, icons, now }: { s: HexaOrderStep; n: number; state: string; icons: Icons; now: Date }) {
-  const ready = useReady();
+  const phrase = useReadyPhrase();
   const stat = s.node.startsWith("stat");
   return (
     <li className={`hexa-step ${state}`} tabIndex={0} aria-label={`${n}. ${s.name} ${levelsText(s)}`}>
@@ -361,7 +387,7 @@ function Step({ s, n, state, icons, now }: { s: HexaOrderStep; n: number; state:
         <Mats icons={icons} cost={s.cost} prefix={approx(!s.estimate.cost)} />
         <span className="good">{`${approx(!s.estimate.fd)}${formatFd(s.fd)}`}</span>
         {stat && <span className="muted">rank 0 to 20 on average, with its stats (or the best for you)</span>}
-        <span className="muted">{s.done ? "done" : s.days === 0 ? "you have the fragments now" : `ready ${ready(s.days, now)}`}</span>
+        <span className="muted">{s.done ? "done" : s.days === 0 ? "you have the fragments now" : phrase(s.days, now)}</span>
       </span>
     </li>
   );
@@ -432,11 +458,11 @@ export function HexaPage() {
   );
 }
 
-// The page's body for a worked-out board: the Tracker and Full order views (the Quanah HEXA tab's too: `perHour`).
+// The page's body for a worked-out board: the Tracker and Full order views (the Quanah HEXA tab's too: `farming`).
 export type HexaView = "tracker" | "order";
-export function HexaBody({ b, onSave, view, onView, perHour = false }: { b: HexaBoard; onSave: Save; view: HexaView; onView: (v: HexaView) => void; perHour?: boolean }) {
+export function HexaBody({ b, onSave, view, onView, farming = null }: { b: HexaBoard; onSave: Save; view: HexaView; onView: (v: HexaView) => void; farming?: FarmRates | null }) {
   return (
-    <PerHour.Provider value={perHour}>
+    <Farming.Provider value={farming}>
       <div className="hexa-view">
         <div className="segmented" role="group" aria-label="View">
           <button type="button" aria-pressed={view === "tracker"} onClick={() => onView("tracker")}>
@@ -462,6 +488,6 @@ export function HexaBody({ b, onSave, view, onView, perHour = false }: { b: Hexa
           <FullOrder b={b} />
         </>
       )}
-    </PerHour.Provider>
+    </Farming.Provider>
   );
 }

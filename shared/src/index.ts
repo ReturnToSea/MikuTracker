@@ -563,30 +563,45 @@ export type PitchedDropInput = z.infer<typeof pitchedDropInput>;
 export const pitchedClearInput = z.strictObject({ week: bossWeekName, boss: pitchedBoss, difficulty: z.enum(DIFFICULTIES), day: isoDay.nullable() });
 export type PitchedClearInput = z.infer<typeof pitchedClearInput>;
 
+// The item levels Star Force costs are typed for (the Quanah items that take stars: Dawn 140, Libae, Pitched
+// and Dawn 160, Pitched and Arcane 200, Eternal 250) and the Mapae's own (Mapae Fragments), and the stars (0→1 … 21→22).
+export const QUANAH_SF_LEVELS = ["140", "160", "200", "250"] as const;
+export const QUANAH_SF_COLUMNS = [...QUANAH_SF_LEVELS, "mapae"] as const;
+export type QuanahSfColumn = (typeof QUANAH_SF_COLUMNS)[number];
+export const QUANAH_SF_STARS = 22;
+// The ways to tap at a star (v6.2.0: each with its own typed cost), in the game's order: one below 15★, Modes 1 to 3
+// and Safeguard on 15–17★, Modes 1 to 4 from 18★. An item's picks (QuanahItemInput.modes) are places in this list.
+export const QUANAH_MODE_FROM = 15;
+export const quanahModes = (star: number): readonly string[] => (star < QUANAH_MODE_FROM ? ["Normal"] : star < 18 ? ["Mode 1", "Mode 2", "Mode 3", "Safeguard"] : ["Mode 1", "Mode 2", "Mode 3", "Mode 4"]);
+export const QUANAH_SAFEST = 3; // the last way at every star from 15★: it never booms
+
 // v6.0.0: Event World Quanah (event mode). One character per owner, typed by hand (never in Nexon's
 // rankings), and its gear: each item the Quanah Gear tab lists, saved as typed.
-export const QUANAH_BUILDS = ["NA", "CN", "EU"] as const;
-export type QuanahBuild = (typeof QUANAH_BUILDS)[number];
 export const QUANAH_LEVEL_MIN = 260; // a character leaps into Quanah at Lv. 260 with its 6th job
 export const quanahCharacterInput = z.strictObject({
   name: characterName,
   job: z.enum(CLASSES, { message: "Pick a class from the list" }),
   level: z.number().int().min(QUANAH_LEVEL_MIN, { message: `Quanah starts at Lv. ${QUANAH_LEVEL_MIN}` }).max(MAX_LEVEL),
-  build: z.enum(QUANAH_BUILDS),
   arcane: z.boolean(), // Post Quanah: Eternal hat, top, bottom, shoulder and Arcane gloves, cape, shoes
   dawn: z.boolean(), // In Quanah: the Dawn set too
-  wseBoss: z.boolean(), // weapon / secondary / emblem: Boss Damage % lines count too (ATT % only otherwise)
 });
 export type QuanahCharacterInput = z.infer<typeof quanahCharacterInput>;
-// One item as typed. What fits the item (its stars, flames, lines, skill lines, jewels, a ring's level)
-// is checked by the server against the item.
+// One item as typed. What fits the item (its stars, flames, lines, a ring's level) is checked by the server against
+// the item.
 export const quanahItemInput = z.strictObject({
   have: z.boolean(),
   stars: z.number().int().min(0).max(30),
   flames: gearDetailsInput.shape.flames,
   potential: gearDetailsInput.shape.potential,
-  skills: z.array(z.string().max(60).nullable()).length(3).optional(), // a Libae skill piece's 3 hologram lines
-  jewels: z.number().int().min(0).max(3).optional(), // a Libae skill piece's max-level jewels
+  // (until v6.2.0, a Libae skill piece's 3 hologram lines and its max-level jewels: 18 / 18 and the jewels are one box
+  // each on Progress now, starting from what was typed here)
+  skills: z.array(z.string().max(60).nullable()).length(3).optional(),
+  jewels: z.number().int().min(0).max(3).optional(),
+  // v6.2.0: how it's starred (a place in quanahModes for each star from 15★ to 21★; none: its kind's usual way), its
+  // spare copies on hand, and on a secondary the most Boss Damage % lines its double prime can have (0: ATT % only)
+  modes: z.array(z.number().int().min(0).max(QUANAH_SAFEST)).length(QUANAH_SF_STARS - QUANAH_MODE_FROM).optional(),
+  copies: z.number().int().min(0).max(10_000).optional(),
+  bossMax: z.number().int().min(0).max(3).optional(),
   ring: z.union([z.literal(0), z.literal(4), z.literal(5)]).optional(), // a ring's level (0: not yet)
   level: z.number().int().min(1).max(MAX_LEVEL).optional(), // the Inspector's Mapae's item level
   att: z.number().int().min(0).max(2000).optional(), // the Libae weapon's own attack (its attack flames are a share of it)
@@ -598,78 +613,171 @@ export const quanahOptionsQuery = z.strictObject({
   att: z.coerce.number().int().min(0).max(2000).optional(),
 });
 
+// How an item is starred, being picked (before it's saved): its star, and a way to tap at each from 15★ ("3,3,3,0,0,0,0").
+export const quanahStarQuery = z.strictObject({
+  stars: z.coerce.number().int().min(0).max(30),
+  modes: z
+    .string()
+    .regex(/^[0-3](,[0-3]){6}$/)
+    .transform((t) => t.split(",").map(Number)),
+});
+
 // v6.1.0: Quanah's Settings (one set per owner, kept when the character is deleted) and what's typed on its
 // Progress page. Every figure the owner's to set; a rate or cost not known yet is null (its hours show "—").
-export const QUANAH_ACTIVITIES = ["proving", "levelSim", "fragSim", "advanced"] as const; // Proving Fields 1-1 / 1-2, levelling and fragment-focused Battlesim, Advanced Fields 3-2 / 3-3
+// Proving Fields 1-1 / 1-2, levelling and fragment-focused Battlesim, Advanced Fields 3-2 (solo) and 3-3 (a party;
+// apart since v6.2.0: Progress counts the one picked there).
+export const QUANAH_ACTIVITIES = ["proving", "levelSim", "fragSim", "a32", "a33"] as const;
 export type QuanahActivity = (typeof QUANAH_ACTIVITIES)[number];
+export const QUANAH_FIELDS = ["a32", "a33"] as const;
+export type QuanahField = (typeof QUANAH_FIELDS)[number];
 export const QUANAH_RESOURCES = ["exp", "crystals", "gold", "silver", "grindstones", "mapae", "hexa"] as const; // an hour's EXP, Quanah Crystals, Gold and Silver tickets, Grindstones, Mapae Fragments, HEXA (Sol Erda) Fragments
 export type QuanahResource = (typeof QUANAH_RESOURCES)[number];
-// The bosses the planner uses: Normal Malefic Star (a random Pitched box of 7; Mapae Fragments), each box item's
-// own boss (Silver), Extreme Kalos (an Eternal box, picked), Extreme Lotus (Total Control), Extreme Black Mage
-// (the Genesis Badge), Chosen Seren (Mitra's Rage).
-export const QUANAH_BOSSES = ["normalStar", "hardLotus", "hardDamien", "hardLucid", "hardWill", "chaosGloom", "hardVerus", "hardDarknell", "extremeKalos", "extremeLotus", "extremeBlackMage", "chosenSeren"] as const;
+// The bosses the planner uses: Normal Malefic Star (a random Pitched box of 7; Eternal boxes; Mapae Fragments), each
+// box item's own boss (Silver), Chaos Guardian Angel Slime (the Dawn ring, v6.2.0), Extreme Kalos (an Eternal box,
+// picked), Extreme Lotus (Total Control), Extreme Black Mage (the Genesis Badge), Chosen Seren (Mitra's Rage).
+export const QUANAH_BOSSES = ["normalStar", "hardLotus", "hardDamien", "chaosSlime", "hardLucid", "hardWill", "chaosGloom", "hardVerus", "hardDarknell", "extremeKalos", "extremeLotus", "extremeBlackMage", "chosenSeren"] as const;
 export type QuanahBoss = (typeof QUANAH_BOSSES)[number];
-// The item levels Star Force costs are typed for (the Quanah items that take stars: Dawn 140, Libae, Pitched
-// and Dawn 160, Pitched and Arcane 200, Eternal 250), and the stars (0→1 … 21→22).
-export const QUANAH_SF_LEVELS = ["140", "160", "200", "250"] as const;
-export const QUANAH_SF_STARS = 22;
 const qAmount = z.number().min(0).max(1e15).nullable();
 const rateRow = z.strictObject({ exp: qAmount, crystals: qAmount, gold: qAmount, silver: qAmount, grindstones: qAmount, mapae: qAmount, hexa: qAmount });
-const bossRow = z.strictObject({ tickets: z.number().int().min(0).max(10), runsPerDrop: z.number().min(1).max(1e6), seconds: z.number().int().min(1).max(36_000).nullable() });
-const sfRow = z.array(z.number().min(0).max(1e9).nullable()).length(QUANAH_SF_STARS);
+const perRun = z.number().min(0).max(1e6).nullable();
+const runsFor = z.number().min(1).max(1e6).nullable();
+const bossRow = z.strictObject({
+  tickets: z.number().int().min(0).max(10),
+  runsPerDrop: z.number().min(1).max(1e6),
+  seconds: z.number().int().min(1).max(36_000).nullable(),
+  crystals: perRun, // Quanah Crystals a run (v6.2.0; null: not known, counted as none)
+  mapae: perRun, // Mapae Fragments a run
+  dawnRuns: runsFor, // runs per Dawn piece, for a boss that drops one
+  eternalRuns: runsFor, // runs per normal Eternal box (Normal Malefic Star; null: they come along)
+});
+const sfRow = z
+  .array(z.array(z.number().min(0).max(1e9).nullable()).min(1).max(4))
+  .length(QUANAH_SF_STARS)
+  .refine((rows) => rows.every((r, star) => r.length === quanahModes(star).length), { message: "One cost for each way to tap" });
+const seconds = z.number().min(0).max(600);
+const flamesGoal = z.number().int().min(1).max(100_000);
+export const QUANAH_FLAME_GOALS = ["libae", "libaeWeapon", "stage3", "stage4", "arcaneWeapon", "arcaneArmor"] as const;
+export type QuanahFlameGoal = (typeof QUANAH_FLAME_GOALS)[number];
 export const quanahSettingsInput = z.strictObject({
-  rates: z.strictObject({ proving: rateRow, levelSim: rateRow, fragSim: rateRow, advanced: rateRow }),
+  rates: z.strictObject(Object.fromEntries(QUANAH_ACTIVITIES.map((a) => [a, rateRow])) as Record<QuanahActivity, typeof rateRow>),
   bosses: z.strictObject(Object.fromEntries(QUANAH_BOSSES.map((b) => [b, bossRow])) as Record<QuanahBoss, typeof bossRow>),
-  mapaePerStarRun: z.number().min(0).max(1000), // Mapae Fragments a Normal Malefic Star run
+  levelHours: z.number().min(0).max(1000), // v6.2.0: hours a level in levelling Battlesim, the same for each from 260 to 281 (the owner: ~2)
   grindstonesPerRing: z.number().int().min(0).max(1000), // to take a ring from Lv. 4 to Lv. 5
-  safeguardEasyEternals: z.boolean(), // the Eternal hat, top, bottom and shoulder: Safeguarded too (4-4-4-4)
-  sf: z.strictObject({ "140": sfRow, "160": sfRow, "200": sfRow, "250": sfRow, mapae: sfRow }), // Crystals a tap (the Mapae: Mapae Fragments)
+  sf: z.strictObject(Object.fromEntries(QUANAH_SF_COLUMNS.map((c) => [c, sfRow])) as Record<QuanahSfColumn, typeof sfRow>), // a tap at each star, each way (Crystals; the Mapae: Mapae Fragments)
   cube: z.number().min(0).max(1e9), // Crystals a potential roll (like a Bright Cube)
   flame: z.number().min(0).max(1e9), // Crystals a flame
   mapaeRoll: z.number().min(0).max(1e9), // Mapae Fragments a Mapae potential roll
+  // v6.2.0: the seconds a tap, a potential roll and a flame take, and the flame goals: an item is done at the score a
+  // flame reaches once in this many
+  secs: z.strictObject({ tap: seconds, roll: seconds, flame: seconds }),
+  flameGoals: z.strictObject(Object.fromEntries(QUANAH_FLAME_GOALS.map((g) => [g, flamesGoal])) as Record<QuanahFlameGoal, typeof flamesGoal>),
 });
 export type QuanahSettingsInput = z.infer<typeof quanahSettingsInput>;
-const noRate = { exp: null, crystals: null, gold: null, silver: null, grindstones: null, mapae: null, hexa: null };
-const boss = (tickets: number, runsPerDrop: number) => ({ tickets, runsPerDrop, seconds: null });
-// The starting figures (tempdata/v61/PLANNING.md): the owner's (HEXA fragments ~500 / ~900 / ~100 an hour; ~10
-// Gold tickets an hour; each boss's tickets and runs per drop; a cube 20, a flame 10, a Mapae roll 2;
-// Grindstones 20 for both rings; v6.1.1: Crystals ~8,000, Silver tickets ~20 and Mapae Fragments ~4 an hour in
-// 3-2 / 3-3, in place of a test from before a patch); the Star Force costs, EXP and run times empty until typed.
+const rate = (exp: number | null, crystals: number, gold: number, silver: number, grindstones: number, mapae: number, hexa: number) => ({ exp, crystals, gold, silver, grindstones, mapae, hexa });
+const silverBoss = (seconds: number, dawnRuns: number | null = null) => ({ tickets: 2, runsPerDrop: 200, seconds, crystals: 100, mapae: 0, dawnRuns, eternalRuns: null });
+const goldBoss = (tickets: number, runsPerDrop: number, seconds: number, mapae: number, more: { dawnRuns?: number; eternalRuns?: number } = {}) => ({ tickets, runsPerDrop, seconds, crystals: 500, mapae, dawnRuns: null, eternalRuns: null, ...more });
+// A tap's starting costs (v6.2.0; the owner: a base to correct from the game, not exact at every star): masonym.dev's
+// formula by star and item level (read 2026-12-11, tempdata/v62/RESEARCH.md), each mode the game's multiple of it (as
+// Star Force's with meso), in whole numbers as the game. The Mapae (Lv. 160 there): a tenth of it, in Mapae Fragments.
+const MODE_TIMES = { low: [1, 1.5, 2.5, 3], high: [1, 2, 3.5, 6.5] } as const; // 15–17★ (Safeguard last), 18–21★
+export function quanahTapCosts(level: number, mapae = false): number[][] {
+  return Array.from({ length: QUANAH_SF_STARS }, (_, star) => {
+    const share = mapae ? 10 : 1;
+    if (star < QUANAH_MODE_FROM) return [(10 * (Math.floor(star / 5) + 1)) / share];
+    const base = Math.round((level ** 3 * (star + 1) ** 2.7) / 2e8 / share);
+    return (star < 18 ? MODE_TIMES.low : MODE_TIMES.high).map((times) => Math.round(base * times));
+  });
+}
+// The starting figures: the owner's (typed on a test copy and checked 2026-12-11, tempdata/v62/owner-settings.json and
+// RESEARCH.md: what's published, and how much each matters). Guesses to correct from the game: the bosses' Crystals a
+// run, and Extreme Kalos's, Lotus's and Black Mage's Mapae Fragments (1, as Chosen Seren).
 export const QUANAH_SETTINGS_DEFAULTS: QuanahSettingsInput = {
   rates: {
-    proving: { ...noRate },
-    levelSim: { ...noRate, hexa: 500 },
-    fragSim: { ...noRate, hexa: 900 },
-    advanced: { ...noRate, crystals: 8000, gold: 10, silver: 20, mapae: 4, hexa: 100 },
+    proving: rate(null, 1400, 1, 2, 0, 0, 20),
+    levelSim: rate(null, 3500, 4, 5, 0, 7, 500),
+    fragSim: rate(null, 3000, 1, 2, 0, 3, 900),
+    a32: rate(4e12, 6400, 8, 16, 0.1, 3, 80),
+    a33: rate(2e12, 8000, 10, 20, 0.3, 4, 100),
   },
   bosses: {
-    normalStar: boss(1, 100),
-    hardLotus: boss(2, 200), hardDamien: boss(2, 200), hardLucid: boss(2, 200), hardWill: boss(2, 200), chaosGloom: boss(2, 200), hardVerus: boss(2, 200), hardDarknell: boss(2, 200),
-    extremeKalos: boss(1, 15), extremeLotus: boss(1, 100), extremeBlackMage: boss(2, 50), chosenSeren: boss(1, 100),
+    normalStar: goldBoss(1, 100, 180, 3, { eternalRuns: 15 }),
+    hardLotus: silverBoss(120),
+    hardDamien: silverBoss(105),
+    chaosSlime: silverBoss(45),
+    hardLucid: silverBoss(120, 25),
+    hardWill: silverBoss(390, 25),
+    chaosGloom: silverBoss(50, 25),
+    hardVerus: silverBoss(45, 25),
+    hardDarknell: silverBoss(45, 25),
+    extremeKalos: goldBoss(1, 15, 510, 1),
+    extremeLotus: goldBoss(1, 100, 360, 1),
+    extremeBlackMage: goldBoss(2, 50, 270, 1),
+    chosenSeren: goldBoss(1, 100, 150, 1, { dawnRuns: 25 }),
   },
-  mapaePerStarRun: 3,
+  levelHours: 2,
   grindstonesPerRing: 10,
-  safeguardEasyEternals: false,
-  sf: { "140": Array(QUANAH_SF_STARS).fill(null), "160": Array(QUANAH_SF_STARS).fill(null), "200": Array(QUANAH_SF_STARS).fill(null), "250": Array(QUANAH_SF_STARS).fill(null), mapae: Array(QUANAH_SF_STARS).fill(null) },
+  sf: { "140": quanahTapCosts(140), "160": quanahTapCosts(160), "200": quanahTapCosts(200), "250": quanahTapCosts(250), mapae: quanahTapCosts(160, true) },
   cube: 20,
   flame: 10,
   mapaeRoll: 2,
+  secs: { tap: 3, roll: 2, flame: 2 },
+  flameGoals: { libae: 50, libaeWeapon: 150, stage3: 125, stage4: 1000, arcaneWeapon: 400, arcaneArmor: 125 },
 };
-// The Progress page's typed figures: the tickets on hand, the orbs used (of 6), 18/18's hours (~14), and the
-// Dimensional Skills (a side goal: ATT%, Crit DMG%, Drop Rate%, and two more by name, each Lv. 0–10).
+// The Progress page's typed figures: what's on hand, the % into the level, 18/18 (its lines found, its hours ~14), the
+// max-level jewels, the orbs, the Fragments used on the Mapae's double prime, the field farmed, the hours played a day,
+// the Eternal boxes on hand (the normal one: any of the hat, top, bottom, shoulder; the rarer one: gloves, cape, shoes)
+// and the Dimensional Skills (a side goal: ATT%, Crit DMG%, Drop Rate%, and two more by name, each Lv. 0–10).
 export const QUANAH_ORBS = 6;
+export const QUANAH_LINES = 18; // the build's skill lines, and the jewels
+const held = z.number().int().min(0).max(1e9);
 export const quanahProgressInput = z.strictObject({
-  gold: z.number().int().min(0).max(1e6),
-  silver: z.number().int().min(0).max(1e6),
-  orbs: z.number().int().min(0).max(QUANAH_ORBS),
+  gold: held,
+  silver: held,
+  crystals: held,
+  grindstones: held,
+  mapae: held,
+  mapaeUsed: held,
+  pct: z.number().min(0).max(99.999),
+  skills: z.number().int().min(0).max(QUANAH_LINES),
   skillHours: z.number().min(0).max(10_000),
+  jewels: z.number().int().min(0).max(QUANAH_LINES),
+  orbs: z.number().int().min(0).max(QUANAH_ORBS),
+  field: z.enum(QUANAH_FIELDS),
+  hoursADay: z.number().min(0).max(24),
+  boxes: z.number().int().min(0).max(10_000),
+  rareBoxes: z.number().int().min(0).max(10_000),
   dims: z.array(z.strictObject({ name: z.string().trim().max(40), level: z.number().int().min(0).max(10) })).length(5),
 });
 export type QuanahProgressInput = z.infer<typeof quanahProgressInput>;
 export const QUANAH_PROGRESS_DEFAULTS: QuanahProgressInput = {
   gold: 0,
   silver: 0,
-  orbs: 0,
+  crystals: 0,
+  grindstones: 0,
+  mapae: 0,
+  mapaeUsed: 0,
+  pct: 0,
+  skills: 0,
   skillHours: 14,
+  jewels: 0,
+  orbs: 0,
+  field: "a33",
+  hoursADay: 0,
+  boxes: 0,
+  rareBoxes: 0,
   dims: [{ name: "ATT%", level: 0 }, { name: "Crit DMG%", level: 0 }, { name: "Drop Rate%", level: 0 }, { name: "", level: 0 }, { name: "", level: 0 }],
 };
+// v6.2.0: the Rates page's logs: a session at a place, how long it took and what it gave. A place's rates come from
+// all of its counted logs together. What a log of a place can have is checked by the server.
+export const QUANAH_PLACES = ["a32", "a33", "fragSim", "levelSim", ...QUANAH_BOSSES] as const;
+export type QuanahPlace = (typeof QUANAH_PLACES)[number];
+export const QUANAH_GOT = [...QUANAH_RESOURCES, "runs", "pitched", "dawn", "eternal"] as const;
+export type QuanahGot = (typeof QUANAH_GOT)[number];
+const gotAmount = z.number().min(0).max(1e15).optional();
+export const quanahLogInput = z.strictObject({
+  place: z.enum(QUANAH_PLACES),
+  minutes: z.number().int().min(1, { message: "A log needs its time" }).max(100_000),
+  counted: z.boolean(),
+  got: z.strictObject(Object.fromEntries(QUANAH_GOT.map((g) => [g, gotAmount])) as Record<QuanahGot, typeof gotAmount>),
+});
+export type QuanahLogInput = z.infer<typeof quanahLogInput>;

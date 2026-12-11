@@ -112,15 +112,13 @@ export function withStatUnlocked(input: HexaInput, node: number, unlocked: boole
   return { ...input, stats: input.stats.map((x, i) => (i === node ? { ...x, unlocked } : x)) as HexaInput["stats"] };
 }
 
-// v6.1.0: the Quanah HEXA tab counts its fragments per hour of farming: when a step is ready, and how long to
-// everything wanted, in hours.
-export function readyHours(hours: number | null): string {
-  if (hours === null) return "—";
-  if (hours <= 0) return "now";
-  return `in ~${hours < 9.95 ? hours.toFixed(1) : Math.round(hours).toLocaleString("en-US")} h`;
-}
-export function formatHours(hours: number | null): string {
-  if (hours === null) return "never: nothing coming in";
-  if (hours <= 0) return "now";
-  return `≈ ${hours < 9.95 ? hours.toFixed(1) : Math.round(hours).toLocaleString("en-US")} h of farming`;
+// v6.2.0: the Quanah HEXA tab says the fragments still needed, not a day (its board counts one fragment a day, so a
+// step's days are its fragments), and the hours of what's left at each activity's rate.
+export const readyFrags = (frags: number | null): string => (frags === null ? "—" : frags <= 0 ? "now" : formatCount(Math.ceil(frags)));
+export function hoursAt(frags: number | null, anHour: number | null): string {
+  if (frags !== null && frags <= 0) return "0 h";
+  if (frags === null || anHour === null) return "—";
+  if (anHour === 0) return "never";
+  const h = frags / anHour;
+  return `${h < 9.95 ? h.toFixed(1) : Math.round(h).toLocaleString("en-US")} h`;
 }

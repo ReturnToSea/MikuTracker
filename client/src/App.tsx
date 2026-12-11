@@ -20,6 +20,7 @@ import { ThemesPage } from "./pages/ThemesPage";
 import { QuanahGearPage } from "./pages/QuanahGearPage";
 import { QuanahHexaPage } from "./pages/QuanahHexaPage";
 import { QuanahProgressPage } from "./pages/QuanahProgressPage";
+import { QuanahRatesPage } from "./pages/QuanahRatesPage";
 import { QuanahSettingsPage } from "./pages/QuanahSettingsPage";
 
 export function App() {
@@ -51,6 +52,7 @@ export function App() {
             <Route path="/event/quanah/progress" element={<QuanahProgressPage />} />
             <Route path="/event/quanah/gear" element={<QuanahGearPage />} />
             <Route path="/event/quanah/hexa" element={<QuanahHexaPage />} />
+            <Route path="/event/quanah/rates" element={<QuanahRatesPage />} />
             <Route path="/event/quanah/settings" element={<QuanahSettingsPage />} />
             <Route path="/event/themes" element={<ThemesPage />} />
             <Route path="/event/*" element={<Navigate to="/event/quanah/progress" replace />} />

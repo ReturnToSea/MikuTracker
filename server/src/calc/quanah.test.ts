@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCount, countLines, isDoublePrime, quanahCatalog } from "./quanah";
+import { buildCount, countLines, isDoublePrime, quanahCatalog, usualModes } from "./quanah";
 
 // A Lv. 160 hat's and weapon's Legendary lines (potential-lines.json, GMS's +1% from Lv. 151), as the
 // service gives them: the first line's (the Legendary values: prime) and any line's (the Unique values too).
@@ -11,39 +11,38 @@ const WEAPON_LEGENDARY = { legendary: new Set(weaponFirst), top: new Set([...wea
 describe("which potential lines count (the owner, 2026-12-09)", () => {
   it("on armor: the class's main stat % at either value (the Legendary one prime), and Legendary all stats % (not prime)", () => {
     // a Night Lord: LUK
-    expect(countLines("stat", ["LUK +13%", "LUK +10%", "All Stats +10%"], "Night Lord", HAT_LEGENDARY, false)).toEqual({ lines: 3, prime: 1 });
-    expect(countLines("stat", ["LUK +13%", "LUK +13%", "LUK +13%"], "Night Lord", HAT_LEGENDARY, false)).toEqual({ lines: 3, prime: 3 });
+    expect(countLines("stat", ["LUK +13%", "LUK +10%", "All Stats +10%"], "Night Lord", HAT_LEGENDARY)).toEqual({ lines: 3, prime: 1 });
+    expect(countLines("stat", ["LUK +13%", "LUK +13%", "LUK +13%"], "Night Lord", HAT_LEGENDARY)).toEqual({ lines: 3, prime: 3 });
   });
   it("Unique all stats %, another class's stat, HP and empty lines don't count", () => {
-    expect(countLines("stat", ["All Stats +7%", "STR +13%", "Max HP +12%"], "Night Lord", HAT_LEGENDARY, false)).toEqual({ lines: 0, prime: 0 });
-    expect(countLines("stat", [null, null, "LUK +10%"], "Night Lord", HAT_LEGENDARY, false)).toEqual({ lines: 1, prime: 0 });
+    expect(countLines("stat", ["All Stats +7%", "STR +13%", "Max HP +12%"], "Night Lord", HAT_LEGENDARY)).toEqual({ lines: 0, prime: 0 });
+    expect(countLines("stat", [null, null, "LUK +10%"], "Night Lord", HAT_LEGENDARY)).toEqual({ lines: 1, prime: 0 });
   });
   it("only at the Legendary or Unique value: an Epic or Rare item's lower values don't count (the owner)", () => {
-    expect(countLines("stat", ["LUK +6%", "LUK +6%", "LUK +3%"], "Night Lord", HAT_LEGENDARY, false)).toEqual({ lines: 0, prime: 0 });
-    expect(countLines("wse", ["ATT +6%", "ATT +3%", "ATT +10%"], "Night Lord", WEAPON_LEGENDARY, false)).toEqual({ lines: 1, prime: 0 });
+    expect(countLines("stat", ["LUK +6%", "LUK +6%", "LUK +3%"], "Night Lord", HAT_LEGENDARY)).toEqual({ lines: 0, prime: 0 });
+    expect(countLines("wse", ["ATT +6%", "ATT +3%", "ATT +10%"], "Night Lord", WEAPON_LEGENDARY)).toEqual({ lines: 1, prime: 0 });
   });
   it("a hat's skill cooldown lines count, as prime (−1 s and −2 s alike, the owner); not on other armor", () => {
-    expect(countLines("hat", ["LUK +13%", "Skill Cooldown -2 sec", "Skill Cooldown -1 sec"], "Night Lord", HAT_LEGENDARY, false)).toEqual({ lines: 3, prime: 3 });
-    expect(countLines("hat", ["LUK +10%", "Skill Cooldown -1 sec", null], "Night Lord", HAT_LEGENDARY, false)).toEqual({ lines: 2, prime: 1 });
-    expect(countLines("stat", ["Skill Cooldown -2 sec", null, null], "Night Lord", HAT_LEGENDARY, false)).toEqual({ lines: 0, prime: 0 });
+    expect(countLines("hat", ["LUK +13%", "Skill Cooldown -2 sec", "Skill Cooldown -1 sec"], "Night Lord", HAT_LEGENDARY)).toEqual({ lines: 3, prime: 3 });
+    expect(countLines("hat", ["LUK +10%", "Skill Cooldown -1 sec", null], "Night Lord", HAT_LEGENDARY)).toEqual({ lines: 2, prime: 1 });
+    expect(countLines("stat", ["Skill Cooldown -2 sec", null, null], "Night Lord", HAT_LEGENDARY)).toEqual({ lines: 0, prime: 0 });
   });
   it("Xenon's three main stats all count; Demon Avenger counts HP % and not all stats %", () => {
-    expect(countLines("stat", ["STR +13%", "DEX +10%", "LUK +10%"], "Xenon", HAT_LEGENDARY, false)).toEqual({ lines: 3, prime: 1 });
-    expect(countLines("stat", ["Max HP +12%", "All Stats +10%", "STR +13%"], "Demon Avenger", HAT_LEGENDARY, false)).toEqual({ lines: 1, prime: 1 });
+    expect(countLines("stat", ["STR +13%", "DEX +10%", "LUK +10%"], "Xenon", HAT_LEGENDARY)).toEqual({ lines: 3, prime: 1 });
+    expect(countLines("stat", ["Max HP +12%", "All Stats +10%", "STR +13%"], "Demon Avenger", HAT_LEGENDARY)).toEqual({ lines: 1, prime: 1 });
   });
-  it("weapon, secondary, emblem: ATT % only, unless Boss Damage % is switched on (never prime)", () => {
-    const lines = ["ATT +13%", "ATT +10%", "Boss Damage +40%"];
-    expect(countLines("wse", lines, "Night Lord", WEAPON_LEGENDARY, false)).toEqual({ lines: 2, prime: 1 });
-    expect(countLines("wse", lines, "Night Lord", WEAPON_LEGENDARY, true)).toEqual({ lines: 3, prime: 1 });
-    expect(countLines("wse", ["LUK +13%", "IED +40%", "All Stats +10%"], "Night Lord", WEAPON_LEGENDARY, true)).toEqual({ lines: 0, prime: 0 });
+  it("weapon, secondary, emblem: ATT % and Boss Damage %, mixed, each prime at the Legendary value (the owner, v6.2.0)", () => {
+    expect(countLines("wse", ["ATT +13%", "ATT +10%", "Boss Damage +40%"], "Night Lord", WEAPON_LEGENDARY)).toEqual({ lines: 3, prime: 2 });
+    expect(countLines("wse", ["Boss Damage +35%", "Boss Damage +30%", "ATT +10%"], "Night Lord", WEAPON_LEGENDARY)).toEqual({ lines: 3, prime: 1 });
+    expect(countLines("wse", ["LUK +13%", "IED +40%", "All Stats +10%"], "Night Lord", WEAPON_LEGENDARY)).toEqual({ lines: 0, prime: 0 });
   });
   it("a mage's weapon counts Magic ATT %, not ATT %", () => {
-    expect(countLines("wse", ["Magic ATT +13%", "ATT +13%", null], "Bishop", WEAPON_LEGENDARY, false)).toEqual({ lines: 1, prime: 1 });
+    expect(countLines("wse", ["Magic ATT +13%", "ATT +13%", null], "Bishop", WEAPON_LEGENDARY)).toEqual({ lines: 1, prime: 1 });
   });
 });
 
 describe("double prime: all three lines right, two of them prime (the owner, v6.1.1)", () => {
-  const stat = (...lines: (string | null)[]) => isDoublePrime("stat", lines, "Night Lord", HAT_LEGENDARY, false);
+  const stat = (...lines: (string | null)[]) => isDoublePrime("stat", lines, "Night Lord", HAT_LEGENDARY);
   it("two Legendary main stat lines and the third main stat too, at either value, in any order", () => {
     expect(stat("LUK +13%", "LUK +13%", "LUK +10%")).toBe(true);
     expect(stat("LUK +13%", "LUK +10%", "LUK +13%")).toBe(true);
@@ -54,7 +53,26 @@ describe("double prime: all three lines right, two of them prime (the owner, v6.
     expect(stat("LUK +13%", "LUK +13%", null)).toBe(false);
     expect(stat("LUK +13%", "LUK +13%", "STR +10%")).toBe(false);
     expect(stat("LUK +13%", "LUK +13%", "All Stats +10%")).toBe(false);
-    expect(countLines("stat", ["LUK +13%", "LUK +13%", "All Stats +10%"], "Night Lord", HAT_LEGENDARY, false).lines).toBe(3);
+    expect(countLines("stat", ["LUK +13%", "LUK +13%", "All Stats +10%"], "Night Lord", HAT_LEGENDARY).lines).toBe(3);
+  });
+});
+
+describe("a secondary's double prime: at most so many Boss Damage % lines (the owner, v6.2.0)", () => {
+  const at = (bossMax: number, ...lines: string[]) => isDoublePrime("wse", lines, "Night Lord", WEAPON_LEGENDARY, bossMax);
+  it("ATT % only to start; with 1, one of the three can be Boss", () => {
+    expect([0, 1, 3].map((n) => at(n, "ATT +13%", "ATT +13%", "ATT +10%"))).toEqual([true, true, true]);
+    expect([0, 1, 3].map((n) => at(n, "ATT +13%", "Boss Damage +40%", "ATT +10%"))).toEqual([false, true, true]);
+    expect([1, 2, 3].map((n) => at(n, "Boss Damage +40%", "Boss Damage +35%", "ATT +10%"))).toEqual([false, true, true]);
+    expect(at(3, "ATT +13%", "Boss Damage +30%", "ATT +10%")).toBe(false); // one prime
+  });
+});
+
+describe("how an item is starred to start (the owner, v6.2.0)", () => {
+  it("the Pitched items and the Eternal gloves, cape and shoes the safest way at every star; the rest with no Safeguard", () => {
+    const safest = Array(7).fill(3);
+    const plain = Array(7).fill(0);
+    expect(["pitched-berserked", "eternal-gloves", "eternal-cape", "eternal-shoes"].map(usualModes)).toEqual([safest, safest, safest, safest]);
+    expect(["eternal-hat", "eternal-shoulder", "libae-hat", "mapae", "dawn-1113306", "arcane-weapon", "arcane-gloves"].map(usualModes)).toEqual(Array(7).fill(plain));
   });
 });
 
@@ -112,11 +130,10 @@ describe("the item list for a class", () => {
     expect(names("Zero")["in.wse"]).toEqual(["Eternal Time Emblem"]);
     expect(names("Zero")["post.after"]).toEqual([]);
   });
-  it("Libae: Lv. 160, 30★, boss flames but none on the shoulder; skill lines on the six armor pieces; the weapon's attack typed, as Magic ATT for a mage", () => {
+  it("Libae: Lv. 160, 30★, boss flames but none on the shoulder; the weapon's attack typed, as Magic ATT for a mage", () => {
     const libae = (job: string, att?: number) => quanahCatalog(job, { arcane: false, dawn: false }, { "libae-weapon": { att } })[0]!.groups[0]!.items;
     const l = libae("Night Lord", 276);
     expect(l.map((i) => i.letter)).toEqual(["H", "T", "B", "SH", "G", "C", "S", "W"]);
-    expect(l.filter((i) => i.skills).map((i) => i.letter)).toEqual(["H", "T", "B", "SH", "G", "C"]);
     expect(l.every((i) => i.level === 160 && i.starMax === 30)).toBe(true);
     expect(l.find((i) => i.letter === "S")!.di.flames).toBeNull();
     expect(l.find((i) => i.letter === "H")!.di.flames).toBe("boss");

@@ -154,7 +154,7 @@ describe("rows", () => {
 
 describe("jumps and stopStar", () => {
   // made-up rows: 10 meso for 1%, then 40 for 1%, then 10 for 1%
-  const row = (from: number, cost: number, fd: number): Row => ({ from, to: from + 1, fd, tap: { star: from, pick: "—", cost, success: 1, boom: 0, avgCost: cost, avgBooms: 0 } });
+  const row = (from: number, cost: number, fd: number): Row => ({ from, to: from + 1, fd, tap: { star: from, pick: "—", cost, success: 1, boom: 0, avgCost: cost, avgBooms: 0, avgTaps: 1 } });
   const R = [row(17, 10, 1), row(18, 40, 1), row(19, 10, 1)];
 
   it("from where it stands, the cheapest per 1% to any further star; then again from there", () => {
@@ -267,5 +267,40 @@ describe("percentile and random", () => {
     // roughly even: about half below 0.5
     expect(xs.filter((x) => x < 0.5).length).toBeGreaterThan(450);
     expect(xs.filter((x) => x < 0.5).length).toBeLessThan(550);
+  });
+});
+
+describe("Quanah's own costs and picks (v6.2.0)", () => {
+  // every tap 10, but Safeguard 30 and Mode 4 50: each way's own typed cost
+  const o: SfOptions = { events: [], mvp: "none", costs: (star, way) => (star < 15 ? 10 : way === 3 ? (star < 18 ? 30 : 50) : 10 + way) };
+  it("each way to tap costs what's typed for it, whatever the item's level", () => {
+    expect(choices(16, 200, o).map((c) => [c.pick, c.cost])).toEqual([["Mode 1", 10], ["Mode 2", 11], ["Mode 3", 12], ["Safeguard", 30]]);
+    expect(choices(19, 140, o).map((c) => [c.pick, c.cost])).toEqual([["Mode 1", 10], ["Mode 2", 11], ["Mode 3", 12], ["Mode 4", 50]]);
+    expect(choices(3, 140, o).map((c) => c.cost)).toEqual([10]);
+  });
+  it("an item's own pick at each star, taken though it isn't the cheapest; with the safest everywhere it never booms", () => {
+    const safest = taps(160, 22, o, 0, Object.fromEntries([15, 16, 17, 18, 19, 20, 21].map((s) => [s, s < 18 ? "Safeguard" : "Mode 4"])));
+    expect(safest.slice(15).map((t) => t.pick)).toEqual(["Safeguard", "Safeguard", "Safeguard", "Mode 4", "Mode 4", "Mode 4", "Mode 4"]);
+    expect(safest.reduce((a, t) => a + t.avgBooms, 0)).toBe(0);
+    // its taps: 1 ÷ success each (no climbs back), 15★ at 31.5%
+    expect(safest[15]!.avgTaps).toBeCloseTo(1 / 0.315, 9);
+    expect(taps(160, 22, o, 0, { 20: "Mode 2" })[20]!.pick).toBe("Mode 2");
+  });
+  it("the taps on average, climbs back after booms included, are what tapping every run out takes", () => {
+    const list = taps(160, 20, o, 0, Object.fromEntries([15, 16, 17, 18, 19].map((s) => [s, "Mode 1"])));
+    const path = rows(list, 15, 20, o, () => 0);
+    const sims = simulate(list, path, 20, 0, 40_000, 3);
+    const mean = (xs: ArrayLike<number>) => Array.from(xs).reduce((a, b) => a + b, 0) / xs.length;
+    expect(mean(sims.taps) / path.reduce((a, r) => a + r.tap.avgTaps, 0)).toBeCloseTo(1, 1.5);
+    // one tap out of every run by hand: 15★ cleared at 31.5%, back to 12★ at 2.055%
+    const rnd = random(4);
+    let n = 0;
+    for (let i = 0; i < 40_000; i++) for (let star = 15; star < 20; ) {
+      n++;
+      const t = list[star]!;
+      const u = rnd();
+      star = u < t.success ? star + 1 : u < t.success + t.boom ? 12 : star;
+    }
+    expect(n / 40_000 / path.reduce((a, r) => a + r.tap.avgTaps, 0)).toBeCloseTo(1, 1.5);
   });
 });

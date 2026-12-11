@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { QuanahItemView } from "../src/api/types";
 import { qItem } from "./quanahFixtures";
-import { draftOf, finished, fitPotential, flameText, groupCount, isDirty, potentialText, ringText, skillShort, starsText, toSave } from "../src/lib/quanah";
+import { copiesNeeded, copiesText, costText, countText, draftOf, finished, fitPotential, flameText, groupCount, isDirty, needSum, potentialText, ringText, starsText, toFarmText, toSave, wayShort } from "../src/lib/quanah";
 
 const have = (stars: number, lines: number, o: Partial<QuanahItemView> = {}) => qItem({ saved: { have: true, stars, flames: {}, potential: { rank: "legendary", lines: [null, null, null] } }, lines: { lines, prime: 0 }, ...o });
 
@@ -55,33 +55,64 @@ describe("the table's columns", () => {
     expect(ringText(0)).toBe("Not yet");
     expect(ringText(undefined)).toBe("Not yet");
   });
-  it("skill lines, shorter", () => {
-    expect(skillShort("Attack Power & Magic ATT Enhancement")).toBe("ATT & Magic ATT");
-    expect(skillShort("Critical Damage Enhancement")).toBe("Crit DMG");
-    expect(skillShort("Thief Attack Skill")).toBe("Thief skill");
-    expect(skillShort("Registry")).toBe("Registry");
+});
+
+describe("copies and what's still needed (v6.2.0)", () => {
+  it("a way to tap, short", () => {
+    expect(["Mode 1", "Mode 4", "Safeguard"].map(wayShort)).toEqual(["1", "4", "SG"]);
+  });
+  it("one for itself when it isn't owned, and what its booms use up; what's still to farm, nothing when there are enough", () => {
+    expect([copiesNeeded(false, 7.4), copiesNeeded(true, 7.4), copiesNeeded(false, 0)]).toEqual([8.4, 7.4, 1]);
+    expect([8.4, 1, 1.02, 1200].map(countText)).toEqual(["8.4", "1", "1", "1,200"]);
+    expect([toFarmText(8.4, 2), toFarmText(1, 1), toFarmText(1, 3)]).toEqual(["6.4 more to farm", "", ""]);
+  });
+  it("the Copies column: on hand / needed; an Eternal's are boxes; — for what's never short", () => {
+    expect(copiesText(qItem({ spares: true, saved: { have: false, stars: 0, flames: {}, potential: null, copies: 2 } }), 7.4)).toBe("2 / 8.4");
+    expect(copiesText(qItem({ spares: true }), 0)).toBe("0 / 1");
+    expect(copiesText(qItem({ key: "eternal-hat" }), 7.4)).toBe("box / 8.4");
+    expect(copiesText(qItem(), 7.4)).toBe("—");
+  });
+  it("items together: the Mapae's in Fragments, the rest in Crystals; a cost not typed isn't known; one with nothing left is nothing", () => {
+    const needs = { a: { cost: 1000, hours: 1 }, b: { cost: 500, hours: 0.5 }, mapae: { cost: 700, hours: 0.25 } };
+    expect(needSum(["a", "b", "mapae", "done"], needs)).toEqual({ hours: 1.75, crystals: 1500, mapae: 700 });
+    expect(needSum(["a", "b"], { ...needs, a: { cost: null, hours: 1 } })).toEqual({ hours: 1.5, crystals: null, mapae: 0 });
+    expect([costText(12345.6), costText(null)]).toEqual(["12,346", "—"]);
   });
 });
 
 describe("the editor's draft", () => {
-  it("fills in what its boxes show: a skill piece's lines and jewels, a ring's level, the Mapae's level", () => {
-    expect(draftOf(qItem())).toEqual({ have: false, stars: 0, flames: {}, potential: null, skills: [null, null, null], jewels: 0 });
-    expect(draftOf(qItem({ skills: false, ring: true }))).toMatchObject({ ring: 0 });
-    expect(draftOf(qItem({ skills: false, levelBox: true, level: 140 }))).toMatchObject({ level: 140 });
+  it("fills in what its boxes show: how it's starred, its copies, a secondary's Boss lines, a ring's level, the Mapae's level", () => {
+    expect(draftOf(qItem())).toEqual({ have: false, stars: 0, flames: {}, potential: null, modes: [0, 0, 0, 0, 0, 0, 0] });
+    expect(draftOf(qItem({ spares: true, modes: [3, 3, 3, 3, 3, 3, 3] }))).toMatchObject({ copies: 0, modes: [3, 3, 3, 3, 3, 3, 3] });
+    expect(draftOf(qItem({ starMax: 0, bossBox: true }))).toEqual({ have: false, stars: 0, flames: {}, potential: null, bossMax: 0 });
+    expect(draftOf(qItem({ ring: true }))).toMatchObject({ ring: 0 });
+    expect(draftOf(qItem({ levelBox: true, level: 140 }))).toMatchObject({ level: 140 });
   });
   it("is dirty only when something changed (flame order doesn't matter)", () => {
-    const i = qItem({ saved: { have: true, stars: 3, flames: { LUK: 5, ATT: 4 }, potential: null, skills: ["Registry", null, null], jewels: 1 } });
+    const i = qItem({ saved: { have: true, stars: 3, flames: { LUK: 5, ATT: 4 }, potential: null } });
     expect(isDirty(draftOf(i), i)).toBe(false);
     expect(isDirty({ ...draftOf(i), flames: { ATT: 4, LUK: 5 } }, i)).toBe(false);
     expect(isDirty({ ...draftOf(i), stars: 4 }, i)).toBe(true);
   });
   it("sends only what the item has", () => {
-    const d = { have: true, stars: 5, flames: { LUK: 5 }, potential: null, skills: ["Registry", null, null] as (string | null)[], jewels: 2, ring: 4 as const, level: 150, att: 200 };
-    expect(toSave(d, qItem())).toEqual({ have: true, stars: 5, flames: { LUK: 5 }, potential: null, skills: ["Registry", null, null], jewels: 2 });
-    expect(toSave(d, qItem({ skills: false, ring: true }))).toEqual({ have: true, stars: 0, flames: {}, potential: null, ring: 4 });
-    expect(toSave(d, qItem({ skills: false, levelBox: true, starMax: 22 }))).toEqual({ have: true, stars: 5, flames: { LUK: 5 }, potential: null, level: 150 });
-    expect(toSave(d, qItem({ skills: false, attBox: true }))).toEqual({ have: true, stars: 5, flames: { LUK: 5 }, potential: null, att: 200 });
-    expect(toSave(d, qItem({ skills: false, starMax: 0 })).stars).toBe(0);
+    const modes = [0, 0, 0, 0, 0, 0, 0];
+    const d = { have: true, stars: 5, flames: { LUK: 5 }, potential: null, modes, copies: 2, bossMax: 1, ring: 4 as const, level: 150, att: 200 };
+    const base = { have: true, stars: 5, flames: { LUK: 5 }, potential: null };
+    expect(toSave(d, qItem())).toEqual(base);
+    expect(toSave(d, qItem({ spares: true }))).toEqual({ ...base, copies: 2 });
+    expect(toSave(d, qItem({ starMax: 0, bossBox: true }))).toEqual({ ...base, stars: 0, bossMax: 1 });
+    expect(toSave(d, qItem({ starMax: 0, ring: true }))).toEqual({ have: true, stars: 0, flames: {}, potential: null, ring: 4 });
+    expect(toSave(d, qItem({ levelBox: true, starMax: 22 }))).toEqual({ ...base, level: 150 });
+    expect(toSave(d, qItem({ attBox: true }))).toEqual({ ...base, att: 200 });
+  });
+  it("how it's starred is sent once it's picked: its kind's usual way isn't pinned by another change", () => {
+    const usual = [3, 3, 3, 3, 3, 3, 3];
+    const picked = [0, 3, 3, 3, 3, 3, 3];
+    const i = qItem({ modes: usual });
+    expect(toSave({ ...draftOf(i), stars: 4 }, i).modes).toBeUndefined();
+    expect(toSave({ ...draftOf(i), modes: picked }, i).modes).toEqual(picked);
+    const own = qItem({ modes: picked, saved: { ...i.saved, modes: picked } });
+    expect(toSave({ ...draftOf(own), stars: 4 }, own).modes).toEqual(picked);
   });
 });
 

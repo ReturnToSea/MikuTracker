@@ -1,8 +1,8 @@
-import type { QuanahBuild, QuanahItemInput } from "@miku/shared";
+import { QUANAH_MODE_FROM, QUANAH_SAFEST, QUANAH_SF_STARS, type QuanahItemInput } from "@miku/shared";
 import { branchesOf, FLAME_KINDS, fits, type GearItem, gearFile, itemKey } from "../gameFigures/gear";
 import { jobStats } from "../gameFigures/jobStats";
 import { PITCHED_ITEMS } from "../gameFigures/pitched";
-import { BUILD_LINES, BUILDS, classEmblemOf, type HologramSkill, LEAVING_STAR_MAX, LIBAE_LEVEL, LIBAE_PIECES, LIBAE_STAR_MAX, MAPAE, QUANAH_RINGS } from "../gameFigures/quanah";
+import { BUILD_LINES, BUILDS, classEmblemOf, type HologramSkill, type QuanahBuild, LEAVING_STAR_MAX, LIBAE_LEVEL, LIBAE_PIECES, LIBAE_STAR_MAX, MAPAE, QUANAH_RINGS } from "../gameFigures/quanah";
 import { classStatsOf, type DetailItem } from "./gearDetails";
 import { versionFor } from "./pitched";
 
@@ -12,7 +12,7 @@ import { versionFor } from "./pitched";
 // How an item's potential lines are counted (the owner, 2026-12-09): "stat" for armor and accessories
 // (the class's main stat %, prime at the Legendary value; all stats % at the Legendary value, not
 // prime), "hat" the same plus skill cooldown lines (prime), "wse" for the weapon, secondary and emblem (ATT %,
-// Magic ATT % for mages, prime at the Legendary value; Boss Damage % too when the toggle is on).
+// Magic ATT % for mages, and Boss Damage %, mixed: the owner, v6.2.0; prime at the Legendary value).
 export type LineRule = "stat" | "hat" | "wse";
 
 export interface QuanahDef {
@@ -25,7 +25,6 @@ export interface QuanahDef {
   di: DetailItem; // for its flame grid
   potential: string | null; // the kind of item its lines are (null: no potential)
   rule: LineRule;
-  skills: boolean; // a Libae skill piece: 3 skill lines and 3 jewels
   ring: boolean; // a ring: just its level
   levelBox: boolean; // the Mapae: its item level is typed
   attBox: boolean; // the Libae weapon: its own attack is typed (for its attack flames)
@@ -55,7 +54,6 @@ function fromGear(item: GearItem, key: string, starMax = Math.min(item.starMax ?
     di: { slot: item.slot, level: item.level ?? 0, stats: item.stats ?? {}, classStats: classStatsOf(branches), starMin: 0, starMax, flames: item.flames ?? null, type: item.type },
     potential: item.potential ?? null,
     rule: item.slot === "hat" ? "hat" : "stat",
-    skills: false,
     ring: false,
     levelBox: false,
     attBox: false,
@@ -76,7 +74,7 @@ export function quanahCatalog(job: string, show: { arcane: boolean; dawn: boolea
   const libae = LIBAE_PIECES.map((p): QuanahDef => {
     const att = typed[p.key]?.att ?? 0;
     const di: DetailItem = { slot: p.slot, level: LIBAE_LEVEL, stats: p.slot === "weapon" ? (stats?.magic ? { matt: att } : { att }) : {}, classStats: classStatsOf(branches ?? null), starMin: 0, starMax: LIBAE_STAR_MAX, flames: FLAME_KINDS.has(p.slot) ? "boss" : null };
-    return { key: p.key, name: `Libae's Supercharged ${p.name}`, icon: null, letter: p.letter, level: LIBAE_LEVEL, starMax: LIBAE_STAR_MAX, di, potential: p.slot, rule: p.slot === "weapon" ? "wse" : p.slot === "hat" ? "hat" : "stat", skills: p.skills, ring: false, levelBox: false, attBox: p.slot === "weapon" };
+    return { key: p.key, name: `Libae's Supercharged ${p.name}`, icon: null, letter: p.letter, level: LIBAE_LEVEL, starMax: LIBAE_STAR_MAX, di, potential: p.slot, rule: p.slot === "weapon" ? "wse" : p.slot === "hat" ? "hat" : "stat", ring: false, levelBox: false, attBox: p.slot === "weapon" };
   });
 
   const wse: QuanahDef[] = [];
@@ -94,8 +92,7 @@ export function quanahCatalog(job: string, show: { arcane: boolean; dawn: boolea
       di: { slot: "emblem", level: emblem.level, stats: emblem.stats, classStats: classStatsOf(branches ?? null), starMin: 0, starMax: 0, flames: null },
       potential: "emblem",
       rule: "wse",
-      skills: false,
-      ring: false,
+        ring: false,
       levelBox: false,
       attBox: false,
     });
@@ -114,8 +111,8 @@ export function quanahCatalog(job: string, show: { arcane: boolean; dawn: boolea
     return g ? [fromGear(g, `dawn-${g.id}`)] : [];
   });
   const mapaeLevel = typed[MAPAE.key]?.level ?? MAPAE.level;
-  const mapae: QuanahDef = { key: MAPAE.key, name: MAPAE.name, icon: null, letter: MAPAE.letter, level: mapaeLevel, starMax: MAPAE.starMax, di: { slot: "badge", level: mapaeLevel, stats: {}, classStats: classStatsOf(branches ?? null), starMin: 0, starMax: MAPAE.starMax, flames: null }, potential: MAPAE.potentialAs, rule: "stat", skills: false, ring: false, levelBox: true, attBox: false };
-  const rings = QUANAH_RINGS.map((r): QuanahDef => ({ key: r.key, name: r.name, icon: r.icon, letter: null, level: 110, starMax: 0, di: { slot: "ring", level: 110, stats: {}, classStats: [], starMin: 0, starMax: 0, flames: null }, potential: null, rule: "stat", skills: false, ring: true, levelBox: false, attBox: false }));
+  const mapae: QuanahDef = { key: MAPAE.key, name: MAPAE.name, icon: null, letter: MAPAE.letter, level: mapaeLevel, starMax: MAPAE.starMax, di: { slot: "badge", level: mapaeLevel, stats: {}, classStats: classStatsOf(branches ?? null), starMin: 0, starMax: MAPAE.starMax, flames: null }, potential: MAPAE.potentialAs, rule: "stat", ring: false, levelBox: true, attBox: false };
+  const rings = QUANAH_RINGS.map((r): QuanahDef => ({ key: r.key, name: r.name, icon: r.icon, letter: null, level: 110, starMax: 0, di: { slot: "ring", level: 110, stats: {}, classStats: [], starMin: 0, starMax: 0, flames: null }, potential: null, rule: "stat", ring: true, levelBox: false, attBox: false }));
 
   const ARMOR = ["hat", "top", "bottom", "shoulder", "gloves", "cape", "shoes"];
   const setPiece = (set: string, slot: string) => items.find((i) => i.set === set && i.slot === slot && mine(i));
@@ -184,7 +181,7 @@ export interface TopLines {
   legendary: ReadonlySet<string>;
   top: ReadonlySet<string>;
 }
-export function countLines(rule: LineRule, lines: (string | null)[], job: string, { legendary, top: topLines }: TopLines, wseBoss: boolean): LineCount {
+export function countLines(rule: LineRule, lines: (string | null)[], job: string, { legendary, top: topLines }: TopLines): LineCount {
   const stats = jobStats(job, branchesOf(job));
   const main = new Set<string>(stats?.hpMain ? ["Max HP"] : (stats?.main ?? []));
   let n = 0;
@@ -194,11 +191,10 @@ export function countLines(rule: LineRule, lines: (string | null)[], job: string
     const m = PCT.exec(line);
     const top = legendary.has(line);
     if (rule === "wse") {
-      const att = stats?.magic ? "Magic ATT" : "ATT";
-      if (m?.[1] === att) {
+      if (m?.[1] === (stats?.magic ? "Magic ATT" : "ATT") || isBoss(line)) {
         n += 1;
         if (top) prime += 1;
-      } else if (wseBoss && m?.[1] === "Boss Damage") n += 1;
+      }
       continue;
     }
     if (m && main.has(m[1]!)) {
@@ -217,12 +213,26 @@ export function countLines(rule: LineRule, lines: (string | null)[], job: string
 
 // Double prime (v6.1.1, the owner): all three lines right, at least two of them prime. All stats % doesn't count here
 // (with it, two primes and it are worth no more than one prime and two others), though it does toward 3L.
+// On a weapon, secondary or emblem at most `bossMax` of the lines can be Boss Damage % (v6.2.0: 0, ATT % only, to start).
 const ALL_STATS = /^All Stats /;
+export const isBoss = (line: string): boolean => /^Boss Damage \+\d+%$/.test(line);
 export const countsForDouble = (line: string): boolean => !ALL_STATS.test(line);
-export function isDoublePrime(rule: LineRule, lines: (string | null)[], job: string, top: TopLines, wseBoss: boolean): boolean {
-  const c = countLines(rule, lines.filter((l) => l !== null && countsForDouble(l)), job, top, wseBoss);
-  return c.lines === 3 && c.prime >= 2;
+export function isDoublePrime(rule: LineRule, lines: (string | null)[], job: string, top: TopLines, bossMax = 0): boolean {
+  const c = countLines(rule, lines.filter((l) => l !== null && countsForDouble(l)), job, top);
+  return c.lines === 3 && c.prime >= 2 && lines.filter((l) => l !== null && isBoss(l)).length <= bossMax;
 }
+
+// How an item is starred until its own picks are typed (the owner, v6.2.0): the Pitched items and the Eternal gloves,
+// cape and shoes the safest way at every star (Safeguard on 15–17★, Mode 4 from 18★: they never boom), everything else
+// with no Safeguard (Mode 1).
+export const HARD_ETERNALS = ["eternal-gloves", "eternal-cape", "eternal-shoes"];
+export const EASY_ETERNALS = ["eternal-hat", "eternal-top", "eternal-bottom", "eternal-shoulder"];
+export const usualModes = (key: string): number[] => Array<number>(QUANAH_SF_STARS - QUANAH_MODE_FROM).fill(key.startsWith("pitched-") || HARD_ETERNALS.includes(key) ? QUANAH_SAFEST : 0);
+
+// The items whose spare copies are typed on them (Libae's and the Mapae are never short; the Eternals' are boxes), and the
+// one whose double prime can be set to take Boss Damage % lines (an emblem can't roll them).
+export const hasSpares = (d: Pick<QuanahDef, "key" | "starMax">): boolean => d.starMax > 0 && /^(pitched|dawn|arcane)-/.test(d.key);
+export const takesBossMax = (d: Pick<QuanahDef, "key">): boolean => d.key === "secondary";
 
 // The build's 18 skill lines against the skill pieces' lines: for each line the build needs, how many
 // are on the gear (each piece's lines counted; more than the build needs counts as what it needs).

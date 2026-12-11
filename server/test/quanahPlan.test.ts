@@ -1,371 +1,486 @@
-import { QUANAH_PROGRESS_DEFAULTS, QUANAH_SETTINGS_DEFAULTS, type QuanahSettingsInput } from "@miku/shared";
+import { QUANAH_PROGRESS_DEFAULTS, QUANAH_SETTINGS_DEFAULTS, type QuanahProgressInput, type QuanahSettingsInput } from "@miku/shared";
 import { describe, expect, it } from "vitest";
-import { boxPlan, expBetween, type PlanInput, type PlanItem, planStart, quanahPlan, type StarRun } from "../src/calc/quanahPlan";
+import { drawWith, goalsOf, MEAN, nextTarget, type PlanItem, type StarRun, type Upgrade, upgradeLines, upgradesOf } from "../src/calc/quanahGoals";
+import { boxPlan, expBetween, expLeft, type PlanInput, planStart, quanahPlan } from "../src/calc/quanahPlan";
+import { random } from "../src/calc/starForce";
 import { EXP_TO_NEXT } from "../src/gameFigures/expTable";
 
-// The Quanah Progress page's plan (v6.1.0), checked against figures worked out by hand.
+// The Quanah Progress page's plan (v6.1.0; the stages' goals, spares, upgrading and what's carried over: v6.2.0), checked
+// against figures worked out by hand.
 
 const settings = (change: (s: QuanahSettingsInput) => void = () => {}): QuanahSettingsInput => {
   const s = structuredClone(QUANAH_SETTINGS_DEFAULTS);
-  // (the rates the figures below are worked out with, whatever the starting ones are)
-  Object.assign(s.rates.advanced, { crystals: 3568, gold: 10, silver: 29, mapae: 59, hexa: 100 });
+  // (the rates the figures below are worked out with, whatever the starting ones are; no time for upgrading)
+  for (const r of Object.values(s.rates)) Object.assign(r, { exp: null, crystals: null, gold: null, silver: null, grindstones: null, mapae: null, hexa: null });
+  Object.assign(s.rates.fragSim, { hexa: 900 });
+  Object.assign(s.rates.a33, { crystals: 1000, gold: 10, silver: 20, mapae: 4, hexa: 100 });
+  Object.assign(s.rates.levelSim, { hexa: 500 });
+  for (const b of Object.values(s.bosses)) Object.assign(b, { mapae: null, crystals: null, seconds: null, eternalRuns: null });
+  s.bosses.normalStar.mapae = 3;
+  s.secs = { tap: 0, roll: 0, flame: 0 };
   change(s);
   return s;
 };
 const BERSERKED = "pitched-berserked";
 const EYEPATCH = "pitched-magic_eyepatch";
+const R = { lines2: 0.5, lines3: 0.25, double: 0.1 };
+const RANKUPS = 1 / 0.17 + 1 / 0.11 + 1 / 0.05; // Bright Cube, Rare to Legendary
 
-describe("expBetween", () => {
+// A Star Force run that always takes the same.
+const fixed = (cost: number, taps = 0, booms = 0): StarRun => ({ avg: { cost, taps, booms }, sample: () => ({ cost, taps, booms }) });
+const free = () => fixed(0);
+const groupOf = (key: string): PlanItem["group"] => (key.startsWith("pitched") ? "pitched" : key.startsWith("dawn") ? "dawn" : key.startsWith("eternal") ? "eternal" : key.startsWith("arcane") ? "arcane" : key === "mapae" ? "mapae" : key.startsWith("libae") ? "libae" : "wse");
+const item = (o: Partial<PlanItem> & { key: string }): PlanItem => ({ name: o.key, group: groupOf(o.key), have: false, stars: 0, sfMax: 0, rank: null, lines: 0, double: false, rolls: null, doubleText: "double prime", mixText: "", sf: free, score: 0, flame: null, copies: 0, ...o });
+const RINGS = [item({ key: "ring-restraint", have: true, ring: 5 }), item({ key: "ring-continuous", have: true, ring: 5 })];
+
+// At Lv. 285 with 18 / 18 and the HEXA done: nothing but what a test adds.
+function input(o: { items?: PlanItem[]; s?: QuanahSettingsInput; level?: number; progress?: Partial<QuanahProgressInput>; hexa?: Partial<PlanInput["hexa"]> }): PlanInput {
+  return {
+    level: o.level ?? 285,
+    items: Object.fromEntries([...(o.items ?? []), ...RINGS].map((i) => [i.key, i])),
+    hexa: { janus: 20, hecate: 20, janusFrags: 0, hecateFrags: 0, restFrags: 0, ...o.hexa },
+    progress: { ...structuredClone(QUANAH_PROGRESS_DEFAULTS), skills: 18, ...o.progress },
+    settings: o.s ?? settings(),
+  };
+}
+type Sections = ReturnType<typeof quanahPlan>["sections"];
+const row = (sec: Sections[number], name: string) => sec.blocks.flatMap((b) => b.rows).find((r) => r.name === name);
+const block = (sec: Sections[number], activity: string) => sec.blocks.find((b) => b.activity === activity)!;
+const plan = (p: PlanInput, runs = 1) => quanahPlan(p, runs).sections;
+
+describe("EXP", () => {
   it("adds the EXP table's levels: none for the same level, one level's own, and any split adds up", () => {
     expect(expBetween(270, 270)).toBe(0);
     expect(expBetween(260, 261)).toBe(EXP_TO_NEXT[259]);
-    expect(expBetween(260, 262)).toBe(EXP_TO_NEXT[259]! + EXP_TO_NEXT[260]!);
     expect(expBetween(260, 285)).toBe(expBetween(260, 281) + expBetween(281, 285));
+  });
+  it("from a level and the % into it: the rest of that level and the ones after (v6.2.0)", () => {
+    expect(expLeft(280, 25, 281)).toBeCloseTo(EXP_TO_NEXT[279]! * 0.75, 0);
+    expect(expLeft(279, 50, 281)).toBeCloseTo(EXP_TO_NEXT[278]! / 2 + EXP_TO_NEXT[279]!, 0);
+    expect(expLeft(281, 50, 281)).toBe(0);
   });
 });
 
 describe("boxPlan: Normal Malefic Star's box or each Pitched item's own boss", () => {
+  const at = (change: (s: QuanahSettingsInput) => void = () => {}) => settings((s) => ((s.rates.a33.silver = 29), change(s)));
   it("one item, its own boss faster: 200 runs × (2 min + 2 Silver ÷ 29 an hour) ≈ 20.5 h beats 7 boxes × 100 runs × (1 min + 1 Gold ÷ 10) ≈ 81.7 h", () => {
-    const s = settings((s) => {
-      s.bosses.normalStar.seconds = 60;
-      s.bosses.hardLotus.seconds = 120;
-    });
-    const p = boxPlan([BERSERKED], s);
-    expect(p.own).toEqual([{ key: BERSERKED, boss: "hardLotus", runs: 200 }]);
-    expect(p).toMatchObject({ starRuns: 0, ownLater: 0, ownLaterHours: 0, silver: 400, items: [BERSERKED] });
+    const p = boxPlan([BERSERKED], at((s) => ((s.bosses.normalStar.seconds = 60), (s.bosses.hardLotus.seconds = 120))), "a33");
+    expect(p).toMatchObject({ starRuns: 0, ownRuns: [200], now: [0], items: [BERSERKED] });
     expect(p.act[1]).toBe(0);
   });
-  it("one item, Normal Star faster (its own boss 2,000 runs ≈ 205 h): 7 boxes of 100 runs, no Silver", () => {
-    const s = settings((s) => {
-      s.bosses.normalStar.seconds = 60;
-      s.bosses.hardLotus.seconds = 120;
-      s.bosses.hardLotus.runsPerDrop = 2000;
-    });
-    const p = boxPlan([BERSERKED], s);
-    expect(p).toMatchObject({ own: [], starRuns: 700, ownLater: 0, silver: 0 });
-    expect(p.act[1]).toBe(-1);
+  it("one item, Normal Star faster (its own boss 2,000 runs): 7 boxes of 100 runs", () => {
+    expect(boxPlan([BERSERKED], at((s) => (s.bosses.hardLotus.runsPerDrop = 2000)), "a33")).toMatchObject({ now: [], starRuns: 700, ownRuns: [0] });
   });
   it("two items from the box: 7/2 boxes for the first, 7 for the second (10.5 boxes, 1,050 runs)", () => {
-    const s = settings((s) => {
-      s.bosses.hardLotus.runsPerDrop = 2000;
-      s.bosses.hardDamien.runsPerDrop = 2000;
-    });
-    const p = boxPlan([EYEPATCH, BERSERKED], s);
+    const p = boxPlan([EYEPATCH, BERSERKED], at((s) => (s.bosses.hardLotus.runsPerDrop = s.bosses.hardDamien.runsPerDrop = 2000)), "a33");
     expect(p.items).toEqual([BERSERKED, EYEPATCH]); // in the box's order
     expect(p.starRuns).toBeCloseTo(1050, 9);
-    expect(p).toMatchObject({ own: [], ownLater: 0, silver: 0 });
+    expect(p.ownRuns).toEqual([0, 0]);
   });
-  it("the box for the first of two (3.5 boxes of 20 runs: 7 h), then the other's own boss (200 runs: 13.8 h), not named yet", () => {
-    // a box run 0.1 h of Gold; an own-boss run 2 ÷ 29 h of Silver (no run times typed): one item alone is 14 h by
-    // the box against 13.8 h by its own boss; both: 7 + 13.8 by the box first against 27.6 by their own bosses
-    const s = settings((s) => {
-      s.bosses.normalStar.runsPerDrop = 20;
-    });
-    const p = boxPlan([BERSERKED, EYEPATCH], s);
-    expect(p.act[3]).toBe(-1);
-    expect(p.act[1]).toBe(0);
-    expect(p.act[2]).toBe(1);
+  it("the box for the first of two (3.5 boxes of 20 runs), then the other's own boss: half of 200 runs each, as either is as likely left", () => {
+    const p = boxPlan([BERSERKED, EYEPATCH], at((s) => (s.bosses.normalStar.runsPerDrop = 20)), "a33");
+    expect([p.act[3], p.act[1], p.act[2]]).toEqual([-1, 0, 1]);
     expect(p.starRuns).toBeCloseTo(70, 9);
-    expect(p.own).toEqual([]);
-    expect(p.ownLater).toBeCloseTo(200, 9);
-    expect(p.ownLaterHours).toBeNull(); // the own bosses' run times not typed
-    expect(p.silver).toBeCloseTo(400, 9);
+    expect(p.ownRuns[0]).toBeCloseTo(100, 9);
+    expect(p.ownRuns[1]).toBeCloseTo(100, 9);
+    expect(p.now).toEqual([]);
   });
-  it("both from their own bosses (each 200 runs ≈ 15.8 h against the box's 35 h for the first): both named, 800 Silver", () => {
-    const s = settings((s) => {
-      s.bosses.hardDamien.seconds = 36;
-      s.bosses.hardLotus.seconds = 36;
-    });
-    const p = boxPlan([BERSERKED, EYEPATCH], s);
-    expect(p.own.map((o) => o.key).sort()).toEqual([BERSERKED, EYEPATCH].sort());
-    expect(p).toMatchObject({ starRuns: 0, ownLater: 0, silver: 800 });
+  it("the field picked: its own ticket rates (3-2 with no Silver at all: the box)", () => {
+    const s = at((s) => (s.rates.a32.silver = 0));
+    expect(boxPlan([BERSERKED], s, "a33").starRuns).toBe(0);
+    expect(boxPlan([BERSERKED], s, "a32").starRuns).toBe(700);
   });
 });
 
-// ── a whole plan, built by hand ──
-// A fixed Star Force run (its every draw the same), and which runs were asked for.
-function fixedSf(costs: Record<string, number>, asked: string[]): PlanItem["sf"] {
-  return (from, to) => {
-    asked.push(`${from}-${to}`);
-    const avg = costs[`${from}-${to}`];
-    if (avg === undefined) throw new Error(`no run ${from}-${to}`);
-    const r: StarRun = { avg, sample: () => avg };
-    return r;
-  };
-}
-const item = (o: Partial<PlanItem> & { key: string }): PlanItem => ({ name: o.key, have: false, stars: 0, rank: null, lines: 0, double: false, rolls: null, sf: () => null, sfMax: 0, ...o });
-const RING5 = (key: string) => item({ key, have: true, ring: 5 });
+describe("the stages' goals (agreed with the owner, 2026-12-11)", () => {
+  it("each kind of gear: its stars, lines and flames by stage; nothing Eternal or Arcane before stage 4", () => {
+    expect(goalsOf("libae-hat")).toEqual({ stars: { 2: 21, 3: 22 }, potential: { 2: "2L", 3: "3L" }, flames: { 2: "libae" } });
+    expect(goalsOf("libae-weapon")).toEqual({ stars: { 2: 21, 3: 22 }, potential: { 2: "3L" }, flames: { 2: "libaeWeapon" } });
+    expect(goalsOf("secondary").potential).toEqual({ 2: "3L", 4: "double" });
+    expect(goalsOf("emblem").potential).toEqual({ 2: "2L" });
+    expect(goalsOf("pitched-mitras_rage")).toEqual({ stars: { 3: 22 }, potential: { 3: "3L", 4: "double" }, flames: { 3: "stage3", 4: "stage4" } });
+    expect(goalsOf("dawn-1012757")).toEqual({ stars: { 3: 22 }, potential: { 3: "3L" }, flames: { 3: "stage3" } });
+    expect(goalsOf("mapae")).toEqual({ stars: { 3: 22 }, potential: { 3: "3L", 4: "double" }, flames: {} });
+    expect(goalsOf("eternal-hat")).toEqual({ stars: { 4: 22 }, potential: { 4: "double" }, flames: { 4: "stage4" } });
+    expect(goalsOf("arcane-gloves")).toEqual({ stars: { 4: 22 }, potential: { 4: "3L" }, flames: { 4: "arcaneArmor" } });
+    expect(goalsOf("arcane-weapon")).toEqual({ stars: { 4: 22 }, potential: { 4: "3L" }, flames: { 4: "arcaneWeapon" } });
+    expect(goalsOf("ring-restraint")).toEqual({ stars: {}, potential: {}, flames: {} });
+  });
+});
 
-function input(o: { items: PlanItem[]; s: QuanahSettingsInput; level?: number }): PlanInput {
-  return {
-    level: o.level ?? 276,
-    items: Object.fromEntries(o.items.map((i) => [i.key, i])),
-    show: { arcane: false, dawn: false },
-    build: { have: 9, total: 18 },
-    jewels: 0,
-    hexa: { janus: 10, hecate: 5, janusFrags: 1000, hecateFrags: 1800, restFrags: 900, wantedShare: 0.5 },
-    progress: structuredClone(QUANAH_PROGRESS_DEFAULTS),
-    settings: o.s,
-  };
-}
+describe("what an item takes, stage by stage", () => {
+  const C = { cube: 20, flame: 10, mapaeRoll: 2 };
+  const told = (i: PlanItem) => upgradesOf(i, C, MEAN).map((u) => [u.stage, u.kind, u.goal, Number(u.n.toFixed(6)), u.cost === null ? null : Number(u.cost.toFixed(4))]);
+  const num = (n: number) => Number(n.toFixed(6));
+  it("a Libae piece not owned: 0 → 21★ then 21 → 22★; rank-ups and 2 rolls for 2 lines, then 3 lines (half the 2L rolls are 3L already: 2 rolls)", () => {
+    const asked: string[] = [];
+    const i = item({ key: "libae-hat", sfMax: 30, rolls: R, sf: (a, b) => (asked.push(`${a}-${b}`), fixed(100, 10, 1)), flame: () => ({ score: 132, avg: 50 }) });
+    expect(told(i)).toEqual([
+      [2, "starForce", "0 → 21★", 10, 100],
+      [2, "potential", "2L", num(RANKUPS + 2), Number((20 * (RANKUPS + 2)).toFixed(4))],
+      [2, "flames", "0 / 132", 50, 500],
+      [3, "starForce", "21 → 22★", 10, 100],
+      [3, "potential", "3L", 2, 40], // (1 − 0.25 ÷ 0.5) × 1 ÷ 0.25
+    ]);
+    expect(asked).toEqual(["0-21", "21-22"]);
+  });
+  it("its 2 lines there already, at Unique: nothing in stage 2; its rank-up (20 rolls) and all 4 rolls in stage 3 (the review of v6.1.0)", () => {
+    const i = item({ key: "libae-hat", have: true, stars: 22, sfMax: 30, rank: "unique", lines: 2, rolls: R, sf: free });
+    expect(told(i)).toEqual([[3, "potential", "3L", 24, 480]]);
+  });
+  it("what's typed on an item not obtained counts for nothing", () => {
+    const i = item({ key: "eternal-hat", have: false, stars: 22, sfMax: 22, rank: "legendary", lines: 3, double: true, rolls: R, score: 300, sf: () => fixed(7), flame: () => ({ score: 200, avg: 1000 }) });
+    expect(told(i).map((x) => [x[1], x[3]])).toEqual([["starForce", 0], ["potential", num(RANKUPS + 10)], ["flames", 1000]]);
+  });
+  it("flames: the score reached is done; stage 3's flames are tries for stage 4's score too (1,000 − 125)", () => {
+    const flame = (g: string) => (g === "stage3" ? { score: 146, avg: 125 } : { score: 171, avg: 1000 });
+    const at = (score: number) => told(item({ key: "pitched-berserked", have: true, stars: 22, sfMax: 22, rank: "legendary", lines: 3, double: true, rolls: R, score, flame, sf: free })).map((x) => [x[0], x[2], x[3]]);
+    expect(at(100)).toEqual([[3, "100 / 146", 125], [4, "100 / 171", 875]]);
+    expect(at(150)).toEqual([[4, "150 / 171", 1000]]);
+    expect(at(171)).toEqual([]);
+  });
+  it("a star's cost not typed: its cost isn't known, the rest is", () => {
+    const i = item({ key: "dawn-x", have: true, sfMax: 22, rank: "legendary", lines: 3, rolls: R, sf: () => ({ avg: { cost: null, taps: 300, booms: 7 }, sample: () => ({ cost: null, taps: 300, booms: 7 }) }) });
+    expect(told(i)).toEqual([[3, "starForce", "0 → 22★", 300, null]]);
+    expect(upgradesOf(i, C, MEAN)[0]!.booms).toBe(7);
+  });
+  it("the Mapae's rolls in Mapae Fragments (2 a roll)", () => {
+    const i = item({ key: "mapae", have: true, stars: 22, sfMax: 22, rank: "legendary", lines: 3, rolls: R, sf: free });
+    expect(told(i)).toEqual([[4, "potential", "double prime", 10, 20]]);
+  });
+  it("simulated players take the same on average: 200,000 of them, each kind of step (within 1%)", () => {
+    const i = item({ key: "pitched-berserked", sfMax: 22, rolls: { lines2: 0.1, lines3: 0.02, double: 0.004 }, sf: () => fixed(0, 80), flame: (g) => (g === "stage3" ? { score: 146, avg: 125 } : { score: 171, avg: 1000 }) });
+    const d = drawWith(random(5));
+    const sum = new Map<string, number>();
+    const N = 200_000;
+    for (let k = 0; k < N; k++) for (const u of upgradesOf(i, C, d)) sum.set(`${u.stage}${u.kind}`, (sum.get(`${u.stage}${u.kind}`) ?? 0) + u.n / N);
+    for (const u of upgradesOf(i, C, MEAN)) expect(sum.get(`${u.stage}${u.kind}`)! / u.n, `${u.stage} ${u.kind}`).toBeCloseTo(1, 1.7);
+  });
+});
 
-describe("quanahPlan: the sections' hours", () => {
-  // Libae's hat not owned yet; its Star Force: 0→21★ 5,000 Crystals, 21→22★ 1,000; a roll 2 lines that count at
-  // 50%, 3 at 25%. The rings at Lv. 5.
-  const asked: string[] = [];
-  const hat = item({ key: "libae-hat", rolls: { lines2: 0.5, lines3: 0.25, double: 0.1 }, sf: fixedSf({ "0-21": 5000, "21-22": 1000 }, asked), sfMax: 30 });
+describe("items alike as one line", () => {
+  const u = (key: string, o: Partial<Upgrade> = {}): Upgrade => ({ key, name: key, group: groupOf(key), kind: "starForce", stage: 3, goal: "21 → 22★", n: 79, booms: 0, cost: 3800, atLegendary: 0, ...o });
+  it("the same goal and as much to do, by kind of gear; what's different on its own; the longest first within a kind", () => {
+    const lines = upgradeLines([u("pitched-a", { goal: "0 → 22★", n: 80 }), u("libae-hat"), u("libae-top"), u("libae-cape", { n: 500, goal: "0 → 22★" }), u("mapae", { cost: 755, n: 156 })], 3);
+    expect(lines.map((l) => [l.name, l.goal, l.n, l.cost, l.fragments])).toEqual([
+      ["libae-cape", "0 → 22★", 500, 3800, false],
+      ["Libae × 2", "21 → 22★", 158, 7600, false],
+      ["pitched-a", "0 → 22★", 80, 3800, false],
+      ["mapae", "21 → 22★", 156, 755, true],
+    ]);
+    expect(lines[1]!.of).toEqual(["libae-hat", "libae-top"]);
+    expect(lines[1]!.hours).toBeCloseTo((158 * 3) / 3600, 12);
+    // the same taps on a dearer level: its own line
+    expect(upgradeLines([u("pitched-a"), u("pitched-b", { cost: 5000 })], 3)).toHaveLength(2);
+    expect(upgradeLines([u("libae-hat", { cost: null }), u("libae-top", { cost: null })], 3)[0]!.cost).toBeNull();
+  });
+});
+
+describe("the Mapae's double prime by percentile (the owner)", () => {
+  it("the average first; past it 70%, 75%, 80%…: the Fragments where that share of players have it", () => {
+    expect(nextTarget(0, 6385)).toEqual({ to: 6385, at: "average" });
+    expect(nextTarget(6384, 6385)).toEqual({ to: 6385, at: "average" });
+    const t = [6385, 7690, 8852, 14703].map((u) => nextTarget(u, 6385));
+    expect(t.map((x) => x.at)).toEqual([70, 75, 80, 91]);
+    expect(t.map((x) => Math.round(x.to))).toEqual([7687, 8851, 10276, 15375]);
+  });
+  it("the share is right: 200,000 players rolling at 1 in 50; 70% of them done by the 70% mark", () => {
+    const d = drawWith(random(9));
+    const mark = nextTarget(50, 50).to;
+    let done = 0;
+    for (let i = 0; i < 200_000; i++) if (d.tries(50) <= mark) done++;
+    expect(done / 200_000).toBeCloseTo(0.7, 1.7);
+  });
+  it("past the last one: another average", () => {
+    expect(nextTarget(100_000, 100)).toEqual({ to: 100_100, at: 99.9 });
+  });
+});
+
+describe("stages 1 and 2", () => {
+  it("18/18: all of its typed hours until it's 18, then none (no working out a part of it)", () => {
+    const at = (skills: number) => plan(input({ progress: { skills, skillHours: 14 } }))[0]!.left;
+    expect([at(0), at(17), at(18)]).toEqual([14, 14, 0]);
+  });
   const s = settings((s) => {
-    s.rates.levelSim.exp = expBetween(276, 281) / 5; // 5 h to Lv. 281
+    s.levelHours = 1;
     s.rates.levelSim.crystals = 1000;
-    s.rates.advanced.exp = expBetween(281, 285) / 3; // 3 h from 281 to 285
-    s.rates.advanced.grindstones = 5;
   });
-  const plan = quanahPlan(input({ items: [hat, RING5("ring-restraint"), RING5("ring-continuous")], s }), 20).sections;
-  const sec = (k: string) => plan.find((x) => x.key === k)!;
-
-  it("1. 18/18: the typed 14 h, by the share of lines still to find (9 of 18: 7 h)", () => {
-    expect(sec("s1").left).toBeCloseTo(7, 9);
+  const hat = item({ key: "libae-hat", have: true, stars: 0, sfMax: 30, rank: "legendary", lines: 3, rolls: R, sf: (a) => fixed(a === 0 ? 8000 : 0, 1200) });
+  it("Lv. 281: levelling Battlesim for its longest need (the gear's 8,000 Crystals at 1,000 an hour, over the level's 5 h and Janus's 2), and the upgrading added", () => {
+    const tapped = structuredClone(s);
+    tapped.secs.tap = 3; // 1,200 taps: an hour
+    const s2 = plan(input({ level: 276, items: [hat], s: tapped, hexa: { janus: 10, janusFrags: 1000 } }))[1]!;
+    expect(block(s2, "Battlesim").hours).toBeCloseTo(8, 9);
+    expect(row(s2, "Level")).toMatchObject({ have: "276 / 281", hours: 5 });
+    expect(row(s2, "Quanah Crystals")).toMatchObject({ have: "0 / 8,000", hours: 8 });
+    expect(row(s2, "Sol Janus")).toMatchObject({ have: "10 / 20", hours: 2, from: "hexa" });
+    expect(block(s2, "Upgrading").hours).toBeCloseTo(1, 9);
+    expect(s2.left).toBeCloseTo(9, 9);
+    expect(s2.blocks.map((b) => b.activity)).toEqual(["Battlesim", "Upgrading", "Bossing"]); // no farming stage in it (the owner)
   });
-  it("2. Lv. 281: everything at once, its longest part (Libae's 5,739 Crystals at 1,000 an hour, over the level's 5 h)", () => {
-    // rank-ups from Rare (Bright Cube): 1/0.17 + 1/0.11 + 1/0.05 rolls, then 1/0.5 for 2 lines; 20 Crystals a roll
-    const rollsTo2 = 1 / 0.17 + 1 / 0.11 + 1 / 0.05 + 2;
-    expect(sec("s2").left).toBeCloseTo((5000 + 20 * rollsTo2) / 1000, 9);
-    const battlesim = sec("s2").blocks.find((b) => b.activity === "Battlesim")!;
-    expect(battlesim.hours).toBeCloseTo(5, 9); // the level's 5 h over Janus's 1,000 ÷ 500 = 2 h
-    expect(battlesim.rows.find((r) => r.name === "Sol Janus")).toMatchObject({ have: "10 / 20", hours: 2 }); // by level, its hours at levelling Battlesim's rate
+  it("every level from 260 to 281 takes the same time, whatever EXP it needs (the owner: 2 h): 42 h in all, 2 h the last one; the % into it comes off", () => {
+    const hours = (level: number, pct = 0) => row(plan(input({ level, progress: { pct } }))[1]!, "Level")!.hours;
+    expect([hours(260), hours(270), hours(280), hours(280, 25), hours(281), hours(284, 50)]).toEqual([42, 22, 2, 1.5, 0, 0]);
   });
-  it("3. 3-2 / 3-3: only the last star and line on top of section 2 (1,000 + 4 rolls × 20 Crystals), Grindstones none (Lv. 5); Sol Hecate's 1,800 fragments at 3-2 / 3-3's 100 an hour the longest need, not added", () => {
-    const farm = sec("s3").blocks.find((b) => b.activity === "Farming")!;
-    expect(farm.rows.find((r) => r.name === "Quanah Crystals")!.have).toBe("1,080");
-    expect(farm.rows.find((r) => r.name === "Quanah Crystals")!.hours).toBeCloseTo(1080 / 3568, 9);
-    expect(farm.rows.find((r) => r.name === "Sol Hecate")).toMatchObject({ have: "5 / 20", hours: 18, from: "hexa" });
-    expect(farm.hours).toBeCloseTo(18, 9);
-    expect(sec("s3").left).toBeCloseTo(18, 9);
-    expect(sec("s3").blocks.map((b) => b.activity)).toEqual(["Farming", "Bossing"]); // no Battlesim then (the owner)
-    // Star Force asked from 0 to 21 (section 2), then from 21 to 22 (section 3): never 0 to 22
-    expect(new Set(asked)).toEqual(new Set(["0-21", "21-22"]));
+  it("the rings are stage 2's at Lv. 4, stage 3's Grindstones at Lv. 5", () => {
+    const p = input({});
+    p.items = Object.fromEntries(Object.entries(p.items).map(([k, i]) => [k, { ...i, ring: 4 }]));
+    expect(row(plan(p)[1]!, "Lv. 4 rings")!.have).toBe("2 / 2");
+    expect(row(plan(p)[2]!, "Grindstones")!.have).toBe("0 / 20");
   });
-  it("4. Post-endgame: the level's 3 h, and the rest of the HEXA wanted (900 ÷ 900)", () => {
-    expect(sec("s4").left).toBeCloseTo(3 + 1, 9);
+  it("the % into the level and the Crystals on hand come off", () => {
+    const s2 = plan(input({ level: 280, items: [hat], s: settings((x) => ((x.levelHours = 1), (x.rates.levelSim.crystals = 1000))), progress: { pct: 40, crystals: 7900 } }))[1]!;
+    expect(row(s2, "Level")!.hours).toBeCloseTo(0.6, 9);
+    expect(row(s2, "Quanah Crystals")).toMatchObject({ have: "7,900 / 8,000", hours: 0.1 });
   });
-  it("a rate not typed yet: that section's hours unknown (—), the others still worked out", () => {
-    const p = quanahPlan(input({ items: [hat], s: settings() }), 5).sections;
-    expect(p.find((x) => x.key === "s1")!.left).toBeCloseTo(7, 9);
-    expect(p.find((x) => x.key === "s2")!.left).toBeNull(); // no levelling EXP an hour
-    expect(p.find((x) => x.key === "s4")!.left).toBeNull(); // no Advanced Fields EXP an hour
+  it("an upgrading line: how many items, taps and Crystals, and item by item", () => {
+    const s2 = plan(input({ level: 276, items: [hat], s }))[1]!;
+    expect(row(s2, "Star Force")).toMatchObject({ have: "1 item · ~1,200 taps · 8,000 Crystals", items: [{ name: "libae-hat", goal: "0 → 21★", n: 1200, cost: 8000 }] });
+    expect(row(s2, "Potential")).toBeUndefined(); // (none to do)
   });
 });
 
-describe("quanahPlan: the Mapae's double prime (post-endgame)", () => {
-  // the Mapae at 22★ 3L; a roll 2 prime at 10% (10 rolls, 2 fragments each: 20); no fragments from farming
-  const mapae = item({ key: "mapae", have: true, stars: 22, rank: "legendary", lines: 3, rolls: { lines2: 1, lines3: 1, double: 0.1 }, sfMax: 22 });
-  const s = (expHours: number) =>
-    settings((s) => {
-      s.rates.advanced.exp = expBetween(281, 285) / expHours;
-      s.rates.advanced.mapae = 0;
-      s.bosses.normalStar.seconds = 60;
-    });
-  const post = (expHours: number) => quanahPlan(input({ items: [mapae, RING5("ring-restraint"), RING5("ring-continuous")], s: s(expHours) }), 5).sections.find((x) => x.key === "s4")!;
-
-  it("its 20 fragments from 6.67 Normal Star runs (3 each), their Gold farmed within the level's 3 h", () => {
-    const p = post(3);
-    const boss = p.blocks.find((b) => b.activity === "Bossing")!;
-    expect(boss.hours).toBeCloseTo(20 / 3 / 60, 9);
-    expect(boss.rows[0]!.have).toContain("~7 runs");
-    expect(p.left).toBeCloseTo(3 + 20 / 3 / 60 + 1, 9);
+describe("what a stage has over goes to the next (the owner, v6.2.0)", () => {
+  it("levelling Battlesim's Crystals and HEXA fragments: 10 h for the level gives 10,000 and 5,000, less what stage 2 uses", () => {
+    const s = settings((s) => ((s.levelHours = 2), (s.rates.levelSim.crystals = 1000), (s.rates.a33.exp = 1e15)));
+    const hat = item({ key: "libae-hat", have: true, stars: 0, sfMax: 30, rank: "legendary", lines: 3, rolls: R, sf: (a) => fixed(a === 0 ? 4000 : 9000) });
+    const p = plan(input({ level: 276, items: [hat], s, progress: { crystals: 500 }, hexa: { janusFrags: 1000, hecateFrags: 2916, restFrags: 5000 } }));
+    // stage 3: 500 + 10,000 − 4,000 = 6,500 of its 9,000 Crystals; 4,000 fragments left over cover Hecate's 2,916
+    expect(row(p[2]!, "Quanah Crystals")).toMatchObject({ have: "6,500 / 9,000", hours: 2.5 });
+    expect(row(p[2]!, "Sol Hecate")!.hours).toBe(0);
+    // stage 4: 4,000 + 2.5 h × 100 − 2,916 = 1,334 of the rest's 5,000
+    expect(row(p[3]!, "HEXA to the wanted levels")).toMatchObject({ have: "1,334 / 5,000 fragments" });
+    expect(block(p[3]!, "Battlesim").hours).toBeCloseTo((5000 - 1334) / 900, 9);
   });
-  it("when the level's farming is shorter than the Gold the runs need, the Gold's farming counts (6.67 ÷ 10 an hour)", () => {
-    const p = post(0.5);
-    expect(p.blocks.find((b) => b.activity === "Farming")!.hours).toBeCloseTo(20 / 3 / 10, 9);
+  it("18/18's hours: what Proving Fields gives goes on (14 h at 100 Crystals); stage 4's own farming gives HEXA fragments", () => {
+    const hat = item({ key: "libae-hat", have: true, stars: 21, sfMax: 30, rank: "legendary", lines: 3, sf: () => fixed(2000) });
+    const s = settings((s) => ((s.rates.proving.crystals = 100), (s.rates.levelSim.crystals = 1000)));
+    const start = plan(input({ items: [hat], s, progress: { skills: 0 } }));
+    expect(row(start[2]!, "Quanah Crystals")).toMatchObject({ have: "1,400 / 2,000", hours: 0.6 });
+    // 10,000 Crystals in stage 4: 10 h, 1,000 fragments of the 1,900
+    const eternal = item({ key: "eternal-hat", have: true, sfMax: 22, rank: "legendary", double: true, sf: () => fixed(10_000) });
+    expect(block(plan(input({ items: [eternal], hexa: { restFrags: 1900 } }))[3]!, "Battlesim").hours).toBeCloseTo(1, 9);
   });
-});
-
-describe("quanahPlan: the 90%", () => {
-  it("Total Control from Extreme Lotus (~100 runs a drop): the average 100 runs, 9 in 10 players done by about 230 (100 × ln 10)", () => {
-    const tc = item({ key: "pitched-total_control" });
-    const s = settings((s) => {
-      s.bosses.extremeLotus.seconds = 3600; // an hour a run: the hours are the runs
-      s.rates.advanced.grindstones = 5;
-    });
-    const p = quanahPlan(input({ items: [tc, RING5("ring-restraint"), RING5("ring-continuous")], s }), 600).sections;
-    const boss = p.find((x) => x.key === "s3")!.blocks.find((b) => b.activity === "Bossing")!;
-    expect(boss.hours).toBeCloseTo(100, 9);
-    expect(boss.p90).toBeGreaterThan(200);
-    expect(boss.p90).toBeLessThan(260);
+  it("under Lv. 281 the % is stage 2's only, not off 281 to 285 too", () => {
+    const s = settings((s) => (s.rates.a33.exp = expBetween(281, 285) / 10));
+    expect(row(plan(input({ level: 280, s, progress: { pct: 50 } }))[2]!, "Level")!.hours).toBeCloseTo(10, 9);
+    expect(row(plan(input({ level: 281, s, progress: { pct: 50 } }))[2]!, "Level")!.hours).toBeCloseTo(10 * (1 - EXP_TO_NEXT[280]! / 2 / expBetween(281, 285)), 9);
   });
-});
-
-// ── v6.1.1 ──
-const RINGS = [RING5("ring-restraint"), RING5("ring-continuous")];
-const row = (sec: ReturnType<typeof quanahPlan>["sections"][number], name: string) => sec.blocks.flatMap((b) => b.rows).find((r) => r.name === name);
-const RANKUPS = 1 / 0.17 + 1 / 0.11 + 1 / 0.05; // Bright Cube, Rare to Legendary
-
-describe("rank-ups counted once (v6.1.1)", () => {
-  const R = { lines2: 0.5, lines3: 0.25, double: 0.1 };
-  const free = () => ({ avg: 0, sample: () => 0 });
-  const crystals = (o: Partial<PlanItem>) => {
-    const p = quanahPlan(input({ items: [item({ key: "libae-hat", have: true, stars: 22, rolls: R, sf: free, sfMax: 30, ...o }), ...RINGS], s: settings((s) => (s.rates.levelSim.crystals = 1000)) }), 1).sections;
-    return [p[1]!.blocks[1]!.rows[0]!.have.split(" · ")[1], row(p[2]!, "Quanah Crystals")!.have];
-  };
-  it("a Libae piece with its 2 lines at Unique: nothing in section 2, its rank-up (1/0.05 = 20 rolls) and 4 rolls for 3 lines in section 3", () => {
-    expect(crystals({ rank: "unique", lines: 2 })).toEqual(["0 Crystals", "480"]);
+  it("the Mapae: 200 h of farming Crystals gives 2,000 Gold and 800 Fragments, its 2,000 Normal Star runs 6,000 more: 6,800 in all, the runs' 50 h on top (the owner's check)", () => {
+    const at = (frags: number) => {
+      const eternal = item({ key: "eternal-top", have: true, stars: 0, sfMax: 22, rank: "legendary", double: true, lines: 3, rolls: R, sf: () => fixed(200_000) });
+      const mapae = item({ key: "mapae", have: true, stars: 22, sfMax: 22, rank: "legendary", lines: 3, rolls: { lines2: 1, lines3: 1, double: 2 / frags }, sf: free });
+      return plan(input({ items: [eternal, mapae], s: settings((s) => (s.bosses.normalStar.seconds = 90)) }))[3]!;
+    };
+    const p = at(6800);
+    expect(block(p, "Farming").hours).toBeCloseTo(200, 6);
+    expect(row(p, "Gold tickets")!.hours).toBeCloseTo(200, 6);
+    expect(block(p, "Bossing").hours).toBeCloseTo(50, 6);
+    expect(row(p, "Double prime the Mapae")).toMatchObject({ have: "/ 6,800 Mapae Frags used · 1 Gold · ~2,000 runs", typed: "mapaeUsed", target: "average" });
+    // 340 more: 100 runs on 10 h more of farming (its 10 Gold an hour and 4 Fragments)
+    expect(block(at(7140), "Farming").hours).toBeCloseTo(210, 6);
+    expect(block(at(7140), "Bossing").hours).toBeCloseTo(52.5, 6);
   });
-  it("already Legendary: the 4 rolls only; at Unique with none: section 2 ranks it up (20 + 2 rolls), section 3 doesn't again", () => {
-    expect(crystals({ rank: "legendary", lines: 2 })).toEqual(["0 Crystals", "80"]);
-    expect(crystals({ rank: "unique", lines: 0 })).toEqual(["440 Crystals", "80"]);
-  });
-
-  // the Mapae: 3 lines at 25% (4 rolls), a double prime at 10% (10 rolls), 2 fragments a roll
-  const mapae = (o: Partial<PlanItem>) => {
-    const p = quanahPlan(input({ items: [item({ key: "mapae", have: true, stars: 22, rolls: R, sfMax: 22, ...o }), ...RINGS], s: settings() }), 1).sections;
-    return [row(p[2]!, "Mapae Fragments")!.have, row(p[3]!, "Double prime the Mapae")!.have];
-  };
-  it("the Mapae: section 3's rank-ups to Legendary aren't in its double prime again (10 rolls: 20 fragments)", () => {
-    const three = Math.round(2 * (RANKUPS + 4));
-    expect(mapae({ rank: "rare" })).toEqual([`${three} needed`, "not yet · 20 Mapae Fragments"]);
-    expect(mapae({ have: false, stars: 0, sf: free })).toEqual([`${three} needed`, "not yet · 20 Mapae Fragments"]);
-  });
-  it("not obtained, its lines still typed: counted from nothing, as every item (the review)", () => {
-    const three = Math.round(2 * (RANKUPS + 4));
-    expect(mapae({ have: false, rank: null, stars: 0, lines: 3, sf: free })).toEqual([`${three} needed`, "not yet · 20 Mapae Fragments"]);
-  });
-  it("its 3 lines already there at Unique: the rank-up still to do is the double prime's (20 + 10 rolls); a double prime is done", () => {
-    expect(mapae({ rank: "unique", lines: 3 })).toEqual(["0 needed", "not yet · 60 Mapae Fragments"]);
-    expect(mapae({ rank: "legendary", lines: 3, double: true })).toEqual(["0 needed", "done"]);
+  it("Normal Star's Crystals count too: 100 a run on 1,000 runs is 100,000 less to farm", () => {
+    const total = item({ key: BERSERKED, have: true, stars: 0, sfMax: 22, rank: "legendary", double: true, lines: 3, rolls: R, copies: 0, sf: () => fixed(300_000) });
+    const lotus = item({ key: "pitched-total_control" });
+    const at = (crystals: number | null) => plan(input({ items: [total, lotus], s: settings((s) => ((s.bosses.extremeLotus.runsPerDrop = 1000), (s.bosses.extremeLotus.crystals = crystals))) }))[2]!;
+    expect(row(at(null), "Quanah Crystals")).toMatchObject({ have: "0 / 300,000", hours: 300 });
+    expect(row(at(100), "Quanah Crystals")).toMatchObject({ have: "100,000 / 300,000", hours: 200 });
   });
 });
 
-describe("Mapae Fragments: from runs, or farming alone (v6.1.1)", () => {
-  // 100 fragments (50 rolls at 2%, the Mapae Legendary with its 3 lines), Lv. 285: nothing else to farm post-endgame
-  const post = (change: (s: QuanahSettingsInput) => void, gold = 0) => {
-    const m = item({ key: "mapae", have: true, stars: 22, rank: "legendary", lines: 3, rolls: { lines2: 1, lines3: 1, double: 0.02 }, sfMax: 22 });
-    const i = input({ level: 285, items: [m, ...RINGS], s: settings((s) => ((s.bosses.normalStar.seconds = 3600), (s.rates.advanced.mapae = 4), change(s))) });
-    i.progress.gold = gold;
-    i.hexa = { janus: 20, hecate: 20, janusFrags: 0, hecateFrags: 0, restFrags: 0, wantedShare: 1 };
-    const s4 = quanahPlan(i, 1).sections[3]!;
-    return { farm: s4.blocks[0]!.hours, boss: s4.blocks[1]!.hours, left: s4.left, line: row(s4, "Double prime the Mapae")! };
+describe("stage 3 and the Mapae's Fragments", () => {
+  // the Mapae Legendary, 3 lines at 2 in 100 (50 rolls: 100 Fragments); its double prime far off
+  const mapae = item({ key: "mapae", have: true, stars: 22, sfMax: 22, rank: "legendary", rolls: { lines2: 1, lines3: 0.02, double: 0.02 }, sf: free });
+  const at = (change: (s: QuanahSettingsInput) => void = () => {}, progress: Partial<QuanahProgressInput> = {}, more: PlanItem[] = []) => {
+    const s3 = plan(input({ items: [mapae, ...more], s: settings((s) => ((s.bosses.normalStar.seconds = 3600), change(s))), progress }))[2]!;
+    return { farm: block(s3, "Farming").hours, boss: block(s3, "Bossing").hours, left: s3.left, line: row(s3, "Mapae Fragments")! };
   };
   it("3 a run and 4 an hour while farming each run's Gold (a tenth of an hour: 0.4): 100 ÷ 3.4 runs", () => {
-    const p = post(() => {});
+    const p = at();
     expect(p.boss).toBeCloseTo(100 / 3.4, 9);
     expect(p.farm).toBeCloseTo(100 / 3.4 / 10, 9);
     expect(p.line.along).toBe(true);
   });
-  it("with 20 Gold on hand, 20 runs need no farming (60 fragments), the other 40 at 3.4 a run", () => {
-    const p = post(() => {}, 20);
-    expect(p.boss).toBeCloseTo(20 + 40 / 3.4, 9);
-    expect(p.farm).toBeCloseTo(40 / 3.4 / 10, 9);
+  it("with 20 Gold on hand, 20 runs need no farming (60), the other 40 at 3.4 a run; with 70 Fragments on hand only 30 are needed", () => {
+    expect(at(() => {}, { gold: 20 }).boss).toBeCloseTo(20 + 40 / 3.4, 9);
+    expect(at(() => {}, { mapae: 70 }).boss).toBeCloseTo(30 / 3.4, 9);
   });
-  it("0 a run: farming alone, 100 ÷ 4 = 25 h (not never), on the Mapae's own line; its rate not typed: not known", () => {
-    expect(post((s) => (s.mapaePerStarRun = 0))).toMatchObject({ farm: 25, boss: 0, left: 25, line: { hours: 25 } });
-    expect(post((s) => ((s.mapaePerStarRun = 0), (s.rates.advanced.mapae = null))).left).toBeNull();
+  it("0 a run: farming alone, 100 ÷ 4 = 25 h, on the Mapae's own line; a rate not typed: not known; 0 of both: endless", () => {
+    expect(at((s) => (s.bosses.normalStar.mapae = 0))).toMatchObject({ farm: 25, boss: 0, left: 25, line: { hours: 25 } });
+    expect(at((s) => ((s.bosses.normalStar.mapae = 0), (s.rates.a33.mapae = null))).left).toBeNull();
+    expect(at((s) => (s.rates.a33.mapae = null)).left).toBeNull();
+    expect(at((s) => (s.bosses.normalStar.mapae = null)).left).toBeNull();
+    expect(at((s) => ((s.bosses.normalStar.mapae = 0), (s.rates.a33.mapae = 0)))).toMatchObject({ farm: Infinity, left: Infinity, line: { hours: Infinity } });
   });
-  it("its rate emptied: not known, though runs give some too (the review); known when the runs need none of it", () => {
-    expect(post((s) => (s.rates.advanced.mapae = null))).toMatchObject({ farm: null, left: null, line: { hours: null } });
-    const m = item({ key: "mapae", have: true, stars: 22, rank: "legendary", rolls: { lines2: 1, lines3: 0.1, double: 1 }, sfMax: 22 }); // 20 fragments
-    const i = input({ items: [m, item({ key: BERSERKED }), ...RINGS], s: settings((s) => ((s.rates.advanced.mapae = null), (s.bosses.normalStar.seconds = 60), (s.rates.advanced.silver = 0))) });
-    expect(quanahPlan(i, 1).sections[2]!.left).not.toBeNull(); // (its 700 runs give 2,100)
-  });
-  it("no Gold an hour (0): the runs on hand's Gold (5: 15 fragments), the rest farmed (85 ÷ 4)", () => {
-    const p = post((s) => (s.rates.advanced.gold = 0), 5);
+  it("no Gold an hour (0): the runs on hand's Gold (5: 15 Fragments), the rest farmed (85 ÷ 4)", () => {
+    const p = at((s) => (s.rates.a33.gold = 0), { gold: 5 });
     expect(p.boss).toBeCloseTo(5, 9);
     expect(p.farm).toBeCloseTo(85 / 4, 9);
   });
-  it("never (endless) only when nothing gives them: 0 a run and 0 an hour", () => {
-    const p = post((s) => ((s.mapaePerStarRun = 0), (s.rates.advanced.mapae = 0)));
-    expect(p).toMatchObject({ farm: Infinity, left: Infinity, boss: 0, line: { hours: Infinity } });
+  it("what the stage's own bosses give: Total Control's 100 runs at 1 Fragment each are the 100", () => {
+    const p = at((s) => ((s.bosses.extremeLotus.seconds = 3600), (s.bosses.extremeLotus.mapae = 1)), {}, [item({ key: "pitched-total_control" })]);
+    expect(p.boss).toBeCloseTo(100, 9);
   });
-  it("the farming another need already takes gives them too: its bosses' Gold (100 runs: 10 h, 40 fragments of the 100)", () => {
-    // section 3: the Mapae's 100 fragments for its 3 lines; Total Control's 100 runs, a Gold each
-    const m = item({ key: "mapae", have: true, stars: 22, rank: "legendary", rolls: { lines2: 1, lines3: 0.02, double: 0.02 }, sfMax: 22 });
-    const i = input({ items: [m, item({ key: "pitched-total_control" }), ...RINGS], s: settings((s) => ((s.bosses.normalStar.seconds = 3600), (s.bosses.extremeLotus.seconds = 3600), (s.rates.advanced.mapae = 4))) });
-    i.hexa.hecateFrags = 0;
-    const s3 = quanahPlan(i, 1).sections[2]!;
-    expect(row(s3, "Normal Malefic Star")!.hours).toBeCloseTo(60 / 3.4, 9);
-    expect(s3.blocks[0]!.hours).toBeCloseTo(10 + 60 / 3.4 / 10, 9);
+  it("the farming its bosses' Gold takes gives Fragments too (Total Control's 100 runs: 10 h, 40 of the 100)", () => {
+    const p = at((s) => (s.bosses.extremeLotus.seconds = 3600), {}, [item({ key: "pitched-total_control" })]);
+    expect(p.boss).toBeCloseTo(100 + 60 / 3.4, 9);
+    expect(p.farm).toBeCloseTo(10 + 60 / 3.4 / 10, 9);
   });
 });
 
-describe("not typed (—) and never (v6.1.1)", () => {
-  const s4 = (change: (s: QuanahSettingsInput) => void) => quanahPlan(input({ items: RINGS, s: settings(change) }), 3);
-  it("a rate of 0 is endless, an empty one not known; endless wins when a section has both", () => {
-    expect(s4((s) => (s.rates.advanced.exp = null)).sections[3]!.left).toBeNull();
-    expect(s4((s) => (s.rates.advanced.exp = 0)).sections[3]).toMatchObject({ left: Infinity, p90: Infinity });
-    const both = s4((s) => ((s.rates.advanced.exp = 0), (s.rates.fragSim.hexa = null)));
-    expect(both.sections[3]!.left).toBe(Infinity);
-    expect(both.p90).toBe(Infinity);
+describe("the Mapae's double prime on Progress", () => {
+  const at = (used: number, change: Partial<PlanItem> = {}) => {
+    const mapae = item({ key: "mapae", have: true, stars: 22, sfMax: 22, rank: "legendary", lines: 3, rolls: { lines2: 1, lines3: 0.1, double: 0.01 }, sf: free, ...change });
+    return plan(input({ items: [mapae], s: settings((s) => (s.bosses.normalStar.seconds = 3600)), progress: { mapaeUsed: used } }))[3]!;
+  };
+  // (an average of 200 Fragments: 100 rolls of 2)
+  it("its hours are to the next target from what's used: 150 used is 50 to go; past the average, to the 70th percentile", () => {
+    expect(row(at(0), "Double prime the Mapae")!.hours).toBeCloseTo(200 / 3.4, 6);
+    expect(row(at(150), "Double prime the Mapae")).toMatchObject({ hours: expect.closeTo(50 / 3.4, 6), target: "average" });
+    const past = row(at(210), "Double prime the Mapae")!;
+    expect(past.target).toBe(70);
+    expect(past.hours).toBeCloseTo((-200 * Math.log(0.3) - 210) / 3.4, 6);
   });
-  it("the 90%: endless only when over 1 in 10 players are (600 Gold on hand, none an hour: ~100 runs; the review)", () => {
-    const at = (gold: number) => {
-      const i = input({ items: [item({ key: "pitched-total_control" }), ...RINGS], s: settings((s) => ((s.rates.advanced.gold = 0), (s.bosses.extremeLotus.seconds = 3600))) });
-      i.hexa.hecateFrags = 0;
-      i.progress.gold = gold;
-      return quanahPlan(i, 2000).sections[2]!.p90!;
+  it("its 3 lines happen on the way: their 10 rolls at Legendary count toward it (20 of the 200)", () => {
+    const p = at(0, { lines: 0 });
+    expect(row(p, "Double prime the Mapae")!.hours).toBeCloseTo(180 / 3.4, 6);
+    expect(row(p, "Potential")!.have).toBe("1 item · ~90 rolls · 180 Mapae Frags");
+  });
+  it("done", () => {
+    expect(row(at(0, { double: true }), "Double prime the Mapae")).toMatchObject({ have: "done", along: true });
+  });
+});
+
+describe("copies: what starring uses up (the owner, v6.2.0)", () => {
+  const boomy = (booms: number) => () => fixed(0, 0, booms);
+  it("a Dawn ring not owned that booms 7 times: 8 rings at 200 runs each from Chaos Slime; its spares come off", () => {
+    const ring = (o: Partial<PlanItem>) => item({ key: "dawn-ring", name: "Dawn Guardian Angel Ring", sfMax: 22, rank: "legendary", lines: 3, sf: boomy(7), ...o });
+    const runs = (o: Partial<PlanItem>) => row(plan(input({ items: [ring(o)] }))[2]!, "Chaos Guardian Angel Slime")?.have;
+    expect(runs({})).toBe("2 Silver · Dawn Guardian Angel Ring · ~1,600 runs");
+    expect(runs({ copies: 3 })).toBe("2 Silver · Dawn Guardian Angel Ring · ~1,000 runs");
+    expect(runs({ have: true, copies: 3 })).toBe("2 Silver · Dawn Guardian Angel Ring · ~800 runs");
+    expect(runs({ have: true, copies: 7 })).toBeUndefined();
+    expect(runs({ sf: boomy(0) })).toBe("2 Silver · Dawn Guardian Angel Ring · ~200 runs"); // safest: just the one
+  });
+  it("a Dawn piece drops in the runs there are anyway: Mitra's Rage's 100 Chosen Seren runs give 4 of the 5 pendants; only the fifth takes runs of its own", () => {
+    const pendant = item({ key: "dawn-pendant", name: "Daybreak Pendant", sfMax: 22, rank: "legendary", lines: 3, sf: boomy(4) });
+    const s3 = plan(input({ items: [pendant, item({ key: "pitched-mitras_rage" })] }))[2]!;
+    const own = block(s3, "Bossing").rows.filter((r) => r.have.includes("Daybreak Pendant"));
+    expect(own).toHaveLength(1);
+    expect(own[0]!.have).toContain("~25 runs");
+  });
+  it("which boss: the fastest for the whole plan. Silver farmed anyway: Hard Verus Hilla; Gold farmed anyway: Chosen Seren", () => {
+    const pendant = item({ key: "dawn-pendant", name: "Daybreak Pendant", have: true, sfMax: 22, rank: "legendary", lines: 3, sf: boomy(8) }); // 200 runs either way
+    const eq = (s: QuanahSettingsInput) => ((s.bosses.chosenSeren.seconds = 90), (s.bosses.hardVerus.seconds = 90));
+    const picked = (other: string, change: (s: QuanahSettingsInput) => void) => {
+      const s3 = plan(input({ items: [pendant, item({ key: other })], s: settings((s) => (eq(s), change(s))) }))[2]!;
+      return block(s3, "Bossing").rows.find((r) => r.have.includes("Daybreak Pendant"))!.name;
     };
-    expect(at(600)).toBeGreaterThan(200);
-    expect(at(600)).toBeLessThan(260); // 100 × ln 10 = 230 runs of an hour
-    expect(at(150)).toBe(Infinity); // 1 in 5 need more than 150
+    // Extreme Lotus's 1,000 runs need 1,000 Gold (100 h): the 20 h of Silver for Verus hides in them, 200 Gold more wouldn't
+    expect(picked("pitched-total_control", (s) => (s.bosses.extremeLotus.runsPerDrop = 1000))).toBe("Hard Verus Hilla");
+    // Hard Damien's 1,000 runs need 2,000 Silver (100 h): Seren's 20 h of Gold hides instead
+    expect(picked(EYEPATCH, (s) => ((s.bosses.hardDamien.runsPerDrop = 1000), (s.bosses.normalStar.runsPerDrop = 1e5)))).toBe("Chosen Seren");
   });
-  it("the Mapae's star costs not typed: section 3 isn't known (its line —), not worked out without them", () => {
-    const p = quanahPlan(input({ items: [item({ key: "mapae", have: true, stars: 10, rank: "legendary", lines: 3, double: true, rolls: { lines2: 1, lines3: 1, double: 1 }, sfMax: 22 }), ...RINGS], s: settings() }), 3);
-    expect(row(p.sections[2]!, "Mapae Fragments")).toEqual({ name: "Mapae Fragments", have: "—", hours: null });
-    expect(p.sections[2]!.left).toBeNull();
+  it("which boss follows what's typed (the review): a tap's cost, a Mapae rate or another piece's drop rate not typed, or a rate of 0, elsewhere in the plan doesn't change it", () => {
+    const mark = item({ key: "dawn-mark", name: "Twilight Mark", have: true, sfMax: 22, rank: "legendary", lines: 3, sf: boomy(8) });
+    const pendant = item({ key: "dawn-pendant", name: "Daybreak Pendant" });
+    const picked = (change: (s: QuanahSettingsInput) => void, cost: number | null = 0) => {
+      const eternal = item({ key: "eternal-hat", have: true, sfMax: 22, rank: "legendary", double: true, sf: () => ({ avg: { cost, taps: 1, booms: 0 }, sample: () => ({ cost, taps: 1, booms: 0 }) }) });
+      const mapae = item({ key: "mapae", have: true, stars: 22, sfMax: 22, rank: "legendary", lines: 3, rolls: { lines2: 1, lines3: 1, double: 0.01 }, sf: free });
+      const s3 = plan(input({ items: [mark, pendant, eternal, mapae], hexa: { restFrags: 100 }, s: settings((s) => ((s.bosses.hardLucid.seconds = 900), (s.bosses.hardWill.seconds = 120), change(s))) }))[2]!;
+      return block(s3, "Bossing").rows.find((r) => r.have.includes("Twilight Mark"))!.name;
+    };
+    expect(picked(() => {})).toBe("Hard Will");
+    expect(picked(() => {}, null)).toBe("Hard Will");
+    expect(picked((s) => (s.rates.fragSim.hexa = 0))).toBe("Hard Will");
+    expect(picked((s) => ((s.rates.a33.mapae = null), (s.bosses.normalStar.mapae = null)))).toBe("Hard Will");
+    expect(picked((s) => (s.bosses.hardVerus.dawnRuns = s.bosses.chosenSeren.dawnRuns = null))).toBe("Hard Will");
+    // a way whose own drop rate isn't typed isn't taken as free
+    expect(picked((s) => (s.bosses.hardWill.dawnRuns = null))).toBe("Hard Lucid");
   });
-  it("Silver never drops: the Pitched box from Normal Star only; Gold never: each item's own boss", () => {
-    const gold0 = boxPlan([BERSERKED, EYEPATCH], settings((s) => ((s.rates.advanced.gold = 0), (s.bosses.hardLotus.runsPerDrop = s.bosses.hardDamien.runsPerDrop = 1e5))));
-    expect(gold0.own).toHaveLength(2);
-    expect(boxPlan([BERSERKED], settings((s) => (s.rates.advanced.silver = 0)))).toMatchObject({ own: [], starRuns: 700 });
+  it("a Pitched item starred without Safeguard: its spares from its own boss; a spare on hand is the item when it isn't owned", () => {
+    const at = (o: Partial<PlanItem>) => block(plan(input({ items: [item({ key: "pitched-total_control", name: "Total Control", sfMax: 22, rank: "legendary", lines: 3, double: true, sf: boomy(2), ...o })] }))[2]!, "Bossing").rows.map((r) => r.have);
+    expect(at({})).toEqual(["1 Gold · Total Control · ~100 runs", "1 Gold · Total Control spares · ~200 runs"]);
+    expect(at({ copies: 1 })).toEqual(["1 Gold · Total Control spares · ~200 runs"]);
+    expect(at({ have: true, copies: 2 })).toEqual([]);
+  });
+  it("the Eternal boxes: the missing pieces in stage 3, what booms use up in stage 4, the boxes on hand off both", () => {
+    const hard = ["gloves", "cape", "shoes"].map((k) => item({ key: `eternal-${k}`, sfMax: 22, rank: "legendary", double: true, sf: boomy(1) }));
+    const at = (rareBoxes: number) => {
+      const p = plan(input({ items: hard, progress: { rareBoxes } }));
+      return [row(p[2]!, "Extreme Kalos")?.have, row(p[3]!, "Extreme Kalos")?.have];
+    };
+    expect(at(0)).toEqual(["1 Gold · 0 / 3 Eternals · ~45 runs", "1 Gold · Eternal spares · ~45 runs"]);
+    expect(at(4)).toEqual([undefined, "1 Gold · Eternal spares · ~30 runs"]);
+    const easy = item({ key: "eternal-hat", sfMax: 22, rank: "legendary", double: true, sf: boomy(3) });
+    const star = (eternalRuns: number | null, boxes = 0) => {
+      const p = plan(input({ items: [easy], s: settings((s) => (s.bosses.normalStar.eternalRuns = eternalRuns)), progress: { boxes } }));
+      return [row(p[2]!, "Normal Malefic Star")?.have, row(p[3]!, "Normal Malefic Star")?.have];
+    };
+    expect(star(10)).toEqual(["1 Gold · 7 / 7 Pitched · ~10 runs", "1 Gold · Eternal spares · ~30 runs"]);
+    // 3 on hand: the hat, and 2 of the 3 its booms use up
+    expect(star(10, 3)).toEqual([undefined, "1 Gold · Eternal spares · ~10 runs"]);
+    expect(star(null)).toEqual([undefined, undefined]); // (its rate not typed: they come along)
   });
 });
 
-describe("the boss lines follow Settings' tickets (v6.1.1)", () => {
-  const bossing = (keys: string[], change: (s: QuanahSettingsInput) => void) => quanahPlan(input({ items: [...keys.map((key) => item({ key })), ...RINGS], s: settings(change) }), 1).sections[2]!.blocks[1]!.rows.map((r) => [r.name, r.have]);
-  it("each boss's own count and kind; 3 boxes from Extreme Kalos", () => {
-    expect(
-      bossing(["pitched-total_control", "pitched-genesis_badge", "pitched-mitras_rage", "eternal-gloves", BERSERKED], (s) => {
-        s.bosses.extremeLotus.tickets = 3;
-        s.bosses.extremeKalos.tickets = 4;
-        s.bosses.hardLotus.tickets = 1;
-      }),
-    ).toEqual([
-      ["Hard Lotus", "1 Silver · Berserked · ~200 runs"],
-      ["Extreme Kalos", "4 Gold · 2 / 3 boxes · ~15 runs"],
-      ["Extreme Lotus", "3 Gold · Total Control · ~100 runs"],
-      ["Extreme Black Mage", "2 Gold · Genesis Badge · ~50 runs"],
-      ["Chosen Seren", "1 Gold · Mitra's Rage · ~100 runs"],
+describe("the boss lines follow Settings' tickets", () => {
+  it("each boss's own count and kind; the later own bosses' Silver in all", () => {
+    const bossing = (keys: string[], change: (s: QuanahSettingsInput) => void) => block(plan(input({ items: keys.map((key) => item({ key })), s: settings(change) }))[2]!, "Bossing").rows.map((r) => [r.name, r.have]);
+    expect(bossing(["pitched-total_control", "pitched-genesis_badge", "pitched-mitras_rage", "eternal-gloves", BERSERKED], (s) => ((s.bosses.extremeLotus.tickets = 3), (s.bosses.extremeKalos.tickets = 4), (s.bosses.hardLotus.tickets = 1)))).toEqual([
+      ["Hard Lotus", `1 Silver · ${BERSERKED} · ~200 runs`],
+      ["Extreme Kalos", "4 Gold · 0 / 1 Eternals · ~15 runs"],
+      ["Extreme Lotus", "3 Gold · pitched-total_control · ~100 runs"],
+      ["Extreme Black Mage", "2 Gold · pitched-genesis_badge · ~50 runs"],
+      ["Chosen Seren", "1 Gold · pitched-mitras_rage · ~100 runs"],
     ]);
-  });
-  it("their own bosses, later: the Silver for those runs, the average of the bosses' counts when they differ", () => {
-    // (as above: the box's item first, then the other's own boss: either one is as likely to be left)
-    const rows = bossing([BERSERKED, EYEPATCH], (s) => {
-      s.bosses.normalStar.runsPerDrop = 20;
-      s.bosses.normalStar.tickets = 1;
-    });
-    expect(rows).toContainEqual(["Their own bosses, later", "~400 Silver · the last Pitched · ~200 runs"]);
-    const uneven = bossing([BERSERKED, EYEPATCH], (s) => {
-      s.bosses.normalStar.runsPerDrop = 20;
-      s.bosses.hardLotus.tickets = 1;
-      s.bosses.hardLotus.runsPerDrop = 395; // (395 runs × 1 Silver: a little less Silver than Damien's 200 × 2)
-    });
+    const uneven = bossing([BERSERKED, EYEPATCH], (s) => ((s.rates.a33.silver = 29), (s.bosses.normalStar.runsPerDrop = 20), (s.bosses.hardLotus.tickets = 1), (s.bosses.hardLotus.runsPerDrop = 395)));
     expect(uneven).toContainEqual(["Their own bosses, later", "~398 Silver · the last Pitched · ~298 runs"]);
   });
 });
 
-describe("one set of simulated players (v6.1.1)", () => {
-  it("each random step drawn once a player, for the sections' 90% and the whole plan's alike; none for the start", () => {
+describe("not typed (—) and never", () => {
+  const at = (change: (s: QuanahSettingsInput) => void, level = 281) => quanahPlan(input({ level, s: settings(change) }), 3);
+  it("a rate of 0 is endless, an empty one not known; endless wins when a stage has both", () => {
+    expect(at((s) => (s.rates.a33.exp = null)).sections[2]!.left).toBeNull();
+    expect(at((s) => (s.rates.a33.exp = 0)).sections[2]).toMatchObject({ left: Infinity, p90: Infinity });
+    expect(at((s) => ((s.rates.a33.exp = 0), (s.rates.levelSim.crystals = null)), 276).p90).toBe(Infinity);
+  });
+  it("Lv. 285 is stage 3's, at the field picked: 3-2's own rate", () => {
+    const s = settings((s) => ((s.rates.a32.exp = expBetween(281, 285) / 10), (s.rates.a33.exp = expBetween(281, 285) / 40)));
+    const left = (field: "a32" | "a33") => row(plan(input({ level: 281, s, progress: { field } }))[2]!, "Level")!.hours;
+    expect([left("a32"), left("a33")]).toEqual([expect.closeTo(10, 9), expect.closeTo(40, 9)]);
+  });
+  it("a Dawn piece's or a run's time not typed: not known", () => {
+    const pendant = item({ key: "dawn-pendant", name: "Daybreak Pendant" });
+    const s = settings((s) => ((s.bosses.hardVerus.dawnRuns = null), (s.bosses.chosenSeren.dawnRuns = null)));
+    expect(plan(input({ items: [pendant], s }))[2]!.left).toBeNull();
+    expect(plan(input({ items: [item({ key: "pitched-total_control" })] }))[2]!.left).toBeNull();
+  });
+  it("the 90%: endless only when over 1 in 10 players are (600 Gold on hand, none an hour: ~100 runs)", () => {
+    const p90 = (gold: number) => quanahPlan(input({ items: [item({ key: "pitched-total_control" })], s: settings((s) => ((s.rates.a33.gold = 0), (s.bosses.extremeLotus.seconds = 3600))), progress: { gold } }), 2000).sections[2]!.p90!;
+    expect(p90(600)).toBeGreaterThan(200);
+    expect(p90(600)).toBeLessThan(260); // 100 × ln 10 = 230 runs of an hour
+    expect(p90(150)).toBe(Infinity); // 1 in 5 need more than 150
+  });
+});
+
+describe("simulated players, and an item's own total", () => {
+  it("each random step drawn once a player, for the stages' 90% and the whole plan's alike; none for the start", () => {
     let draws = 0;
-    const sf = (): StarRun => ({ avg: 500, sample: () => ((draws += 1), draws * 1000) });
-    // (only its stars to do, from 21 to 22★: section 3; 4,000 ÷ 1,000 an hour over Hecate's none)
-    const i = () => {
-      const x = input({ level: 285, items: [item({ key: "libae-hat", have: true, stars: 21, rank: "legendary", lines: 3, rolls: { lines2: 1, lines3: 1, double: 1 }, sf, sfMax: 30 }), ...RINGS], s: settings((s) => (s.rates.advanced.crystals = 1000)) });
-      x.hexa = { janus: 20, hecate: 20, janusFrags: 0, hecateFrags: 0, restFrags: 900, wantedShare: 1 };
-      return x;
-    };
-    expect(planStart(i())).toEqual([7, 0, 0.5, 1]);
+    const sf = (): StarRun => ({ avg: { cost: 500, taps: 0, booms: 0 }, sample: () => ({ cost: (draws += 1) * 1000, taps: 0, booms: 0 }) });
+    const i = () => input({ items: [item({ key: "libae-hat", have: true, stars: 21, sfMax: 30, rank: "legendary", lines: 3, sf })], progress: { skills: 0 }, hexa: { restFrags: 900 } });
+    expect(planStart(i())[2]).toBe(0.5);
     expect(draws).toBe(0);
     const p = quanahPlan(i(), 10);
     expect(draws).toBe(10);
     expect(p.sections[2]!.p90).toBe(10); // 1 to 10 h: 9 in 10 done by the 10th
-    expect(p.p90).toBe(7 + 0 + 10 + 1);
+    expect(p.p90).toBe(24); // 18/18's 14 h and the 10 h; the HEXA's 900 fragments come with them
+  });
+  it("what each item still takes over every stage: Crystals and the time upgrading (the Gear tab)", () => {
+    const p = quanahPlan(input({ items: [item({ key: "libae-hat", have: true, stars: 20, sfMax: 30, rank: "legendary", lines: 3, sf: () => fixed(500, 600, 2) })], s: settings((s) => (s.secs.tap = 3)) }), 1);
+    expect(p.items["libae-hat"]).toEqual({ cost: 1000, hours: 1, booms: 4 });
   });
 });

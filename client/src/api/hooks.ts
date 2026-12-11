@@ -1,11 +1,11 @@
-import { type AddCharacterInput, type BossPlanInput, type PitchedClearInput, type PitchedDropInput, type PitchedItemInput, type QuanahCharacterInput, type QuanahItemInput, type QuanahProgressInput, type QuanahSettingsInput, countedValues, type CustomTaskInput, type FamiliarInput, type StatsInput, type GearDetailsInput, type GearInput, type HexaInput, type SettingsInput, type StatsTryInput, type StatValuesTyped, type SymbolInput } from "@miku/shared";
+import { type AddCharacterInput, type BossPlanInput, type PitchedClearInput, type PitchedDropInput, type PitchedItemInput, type QuanahCharacterInput, type QuanahItemInput, type QuanahLogInput, type QuanahProgressInput, type QuanahSettingsInput, countedValues, type CustomTaskInput, type FamiliarInput, type StatsInput, type GearDetailsInput, type GearInput, type HexaInput, type SettingsInput, type StatsTryInput, type StatValuesTyped, type SymbolInput } from "@miku/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { withTick } from "../lib/bosses";
 import { customNumber, withTaskDone } from "../lib/checklist";
 import { detailsAfter, withGear } from "../lib/gear";
 import { api } from "./client";
-import type { PitchedGrid, PitchedLogView, BossBoard, CharacterList, ChecklistBoard, DetailOptions, FamiliarBoard, StatsBoard, FlameGraph, FlamesBoard, GearBoard, HexaBoard, HexaTabs, PotentialBoard, PotentialGraph, StarForceBoard, UpgradesBoard, StarForceDetail, SymbolsBoard, CharacterView, ExpTableView, ProgressView, RefreshStatus, SearchResult, SettingsView, ThemeArt, QuanahBoard, QuanahBossView, QuanahItemOptions, QuanahProgressBoard } from "./types";
+import type { PitchedGrid, PitchedLogView, BossBoard, CharacterList, ChecklistBoard, DetailOptions, FamiliarBoard, StatsBoard, FlameGraph, FlamesBoard, GearBoard, HexaBoard, HexaTabs, PotentialBoard, PotentialGraph, StarForceBoard, UpgradesBoard, StarForceDetail, SymbolsBoard, CharacterView, ExpTableView, ProgressView, RefreshStatus, SearchResult, SettingsView, ThemeArt, QuanahBoard, QuanahBossView, QuanahItemOptions, QuanahProgressBoard, QuanahRatesBoard, QuanahStarForce, FlameGoalView } from "./types";
 
 export const keys = {
   settings: ["settings"],
@@ -39,6 +39,9 @@ export const keys = {
   quanahSettings: ["quanah", "settings"],
   quanahProgress: ["quanah", "progress"],
   quanahBosses: ["quanah-bosses"],
+  quanahStarForce: ["quanah", "star-force"],
+  quanahFlameGoals: ["quanah", "flame-goals"],
+  quanahRates: ["quanah-rates"],
 } as const;
 // What a character's stat values are worked out from (v4.1.0): its Stats page and HEXA levels; a change
 // there changes the gear pages' numbers.
@@ -435,6 +438,25 @@ export const useQuanahProgress = (on: boolean) => useQuery({ queryKey: keys.quan
 export const useQuanahBosses = () => useQuery({ queryKey: keys.quanahBosses, queryFn: () => api<QuanahBossView[]>("/quanah/bosses"), staleTime: Infinity });
 // Settings and the Progress page's typed figures, saved the HEXA page's way (v6.1.1: quick edits all count).
 export const useSaveQuanahSettings = () =>
-  useSaveTyped<QuanahSettingsInput, QuanahSettingsInput>(0, () => keys.quanahSettings, "quanah-settings", () => [keys.quanahProgress], () => "/quanah/settings", (b) => b, (_b, input) => input);
+  useSaveTyped<QuanahSettingsInput, QuanahSettingsInput>(0, () => keys.quanahSettings, "quanah-settings", () => [keys.quanahProgress, keys.quanahStarForce, keys.quanahFlameGoals], () => "/quanah/settings", (b) => b, (_b, input) => input);
 export const useSaveQuanahProgress = () =>
   useSaveTyped<QuanahProgressInput, QuanahProgressBoard>(0, () => keys.quanahProgress, "quanah-progress", () => [], () => "/quanah/progress", (b) => b.progress, (b, progress) => ({ ...b, progress }));
+
+// ── v6.2.0: how an item is starred, the flame goals' scores, and the Rates page ──
+// The star table with the ways and star being picked (not saved yet); the last one shown until the new one comes.
+export const useQuanahStarForce = (key: string, stars: number, modes: number[]) =>
+  useQuery({
+    queryKey: [...keys.quanahStarForce, key, stars, modes.join(",")],
+    queryFn: () => api<QuanahStarForce>(`/quanah/items/${key}/star-force?stars=${stars}&modes=${modes.join(",")}`),
+    placeholderData: (previous, query) => (query?.queryKey[2] === key ? previous : undefined),
+    refetchOnWindowFocus: false,
+  });
+export const useFlameGoals = () => useQuery({ queryKey: keys.quanahFlameGoals, queryFn: () => api<FlameGoalView[]>("/quanah/flame-goals"), refetchOnWindowFocus: false });
+// The logs (nothing else is worked out from them, so only the page itself loads again after a change).
+export const useQuanahRates = () => useQuery({ queryKey: keys.quanahRates, queryFn: () => api<QuanahRatesBoard>("/quanah/rates") });
+function useLogChange<I>(send: (input: I) => Promise<void>) {
+  const qc = useQueryClient();
+  return useMutation({ scope: { id: "quanah-logs" }, mutationFn: send, onSettled: () => qc.invalidateQueries({ queryKey: keys.quanahRates }) });
+}
+export const useSaveQuanahLog = () => useLogChange(({ id, log }: { id: number | null; log: QuanahLogInput }) => api<void>(id === null ? "/quanah/logs" : `/quanah/logs/${id}`, { method: id === null ? "POST" : "PUT", body: log }));
+export const useDeleteQuanahLog = () => useLogChange((id: number) => api<void>(`/quanah/logs/${id}`, { method: "DELETE" }));

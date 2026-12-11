@@ -10,7 +10,7 @@ import { useDbTestSetup } from "./helpers";
 
 useDbTestSetup();
 
-const NL: QuanahCharacterInput = { name: "QuanahLeek", job: "Night Lord", level: 276, build: "EU", arcane: false, dawn: false, wseBoss: false };
+const NL: QuanahCharacterInput = { name: "QuanahLeek", job: "Night Lord", level: 276, arcane: false, dawn: false };
 const board = async (): Promise<QuanahBoard> => (await ok(api().get("/api/quanah"))).body;
 const make = (input: QuanahCharacterInput = NL) => ok(api().put("/api/quanah/character").send(input));
 const save = (key: string, input: QuanahItemInput) => api().put(`/api/quanah/items/${key}`).send(input);
@@ -22,9 +22,9 @@ afterEach(() => rmSync(iconDir, { recursive: true, force: true }));
 
 describe("GET /api/quanah", () => {
   it("with no Quanah character: nothing listed, and the event's end", async () => {
-    expect(await board()).toEqual({ ends: "2027-03-09T23:59:00Z", character: null, sections: [], build: null });
+    expect(await board()).toEqual({ ends: "2027-03-09T23:59:00Z", character: null, sections: [] });
   });
-  it("the character as typed, its class's items by section and group, and its build's lines", async () => {
+  it("the character as typed, and its class's items by section and group", async () => {
     await make();
     const b = await board();
     expect(b.character).toMatchObject(NL);
@@ -32,8 +32,10 @@ describe("GET /api/quanah", () => {
       ["in", ["libae", "wse", "pitched", "mapae", "rings"]],
       ["post", ["eternal", "after"]],
     ]);
-    expect(b.build).toMatchObject({ have: 0 });
-    expect(item(b, "libae-hat")).toMatchObject({ name: "Libae's Supercharged Hat", letter: "H", level: 160, starMax: 30, skills: true, flames: true, potential: true, rule: "hat", saved: { have: false, stars: 0, flames: {}, potential: null }, lines: { lines: 0, prime: 0 }, flameScore: 0 });
+    expect(item(b, "libae-hat")).toMatchObject({ name: "Libae's Supercharged Hat", letter: "H", level: 160, starMax: 30, flames: true, modes: Array(7).fill(0), spares: false, bossBox: false, potential: true, rule: "hat", saved: { have: false, stars: 0, flames: {}, potential: null }, lines: { lines: 0, prime: 0 }, flameScore: 0 });
+    // how each is starred to start, and whose spares are typed on it
+    expect([item(b, "pitched-berserked"), item(b, "pitched-genesis_badge"), item(b, "eternal-gloves"), item(b, "arcane-weapon")].map((i) => [i.modes[0], i.spares])).toEqual([[3, true], [3, false], [3, false], [0, true]]);
+    expect(item(b, "secondary").bossBox).toBe(true);
     expect(item(b, "mapae")).toMatchObject({ level: 140, levelBox: true, levelConfirmed: false, flames: false, flameScore: null });
   });
   it("the Dawn and Arcane buttons change the lists", async () => {
@@ -51,7 +53,7 @@ describe("GET /api/quanah", () => {
     expect(item(b, "secondary").icon).toBeNull();
   });
   it("is the owner's: another owner's character isn't shown", async () => {
-    await db().quanahCharacter.create({ data: { ownerId: "someone-else", ...NL } });
+    await db().quanahCharacter.create({ data: { ownerId: "someone-else", ...NL, build: "" } });
     expect((await board()).character).toBeNull();
   });
 });
@@ -59,9 +61,9 @@ describe("GET /api/quanah", () => {
 describe("PUT /api/quanah/character", () => {
   it("makes it, then changes it (one per owner)", async () => {
     await make();
-    await make({ ...NL, level: 281, build: "NA", wseBoss: true });
+    await make({ ...NL, level: 281, dawn: true });
     expect(await db().quanahCharacter.count()).toBe(1);
-    expect((await board()).character).toMatchObject({ level: 281, build: "NA", wseBoss: true });
+    expect((await board()).character).toMatchObject({ level: 281, dawn: true });
   });
   it("its class can't change once it's made (delete it and make it again): 409, nothing changed", async () => {
     await make();
@@ -70,8 +72,8 @@ describe("PUT /api/quanah/character", () => {
     expect(res.body.error).toBe("The class can't change: delete the Quanah character and make it again.");
     expect((await board()).character!.job).toBe("Night Lord");
   });
-  it("refuses a level under 260, a class not in the list, a bad name or build", async () => {
-    for (const bad of [{ ...NL, level: 259 }, { ...NL, job: "Beast Tamer" }, { ...NL, name: "no spaces" }, { ...NL, build: "KR" }]) {
+  it("refuses a level under 260, a class not in the list, a bad name, or a build (gone since v6.2.0)", async () => {
+    for (const bad of [{ ...NL, level: 259 }, { ...NL, job: "Beast Tamer" }, { ...NL, name: "no spaces" }, { ...NL, build: "EU" }]) {
       expect((await api().put("/api/quanah/character").send(bad)).status).toBe(400);
     }
     expect((await api().put("/api/quanah/character").send({ ...NL, level: 259 })).body.error).toBeDefined();
@@ -97,20 +99,20 @@ describe("PUT /api/quanah/items/:key", () => {
     await make();
     expect((await save("nonsense", BLANK)).status).toBe(404);
   });
-  it("saves stars, flames, lines, skill lines and jewels; the board counts them", async () => {
+  it("saves stars, flames, lines and how it's starred; the board counts them", async () => {
     await make();
     const hat: QuanahItemInput = {
       have: true,
       stars: 22,
       flames: { LUK: 6, "DEX+LUK": 5, ATT: 5, "All Stats %": 5 },
       potential: { rank: "legendary", lines: ["LUK +13%", "LUK +10%", "Skill Cooldown -2 sec"] },
-      skills: ["Registry", "White Hole", "Dimensional Leap"],
-      jewels: 3,
+      modes: [3, 3, 3, 0, 0, 1, 2],
     };
     expect((await save("libae-hat", hat)).status).toBe(204);
     const b = await board();
     const h = item(b, "libae-hat");
     expect(h.saved).toEqual(hat);
+    expect(h.modes).toEqual([3, 3, 3, 0, 0, 1, 2]);
     expect(h.lines).toEqual({ lines: 3, prime: 2 }); // a hat's cooldown line counts, as prime
     // The Flames page's score with the default values (Night Lord: LUK 1, DEX 0.125, ATT 4, All Stats 14.65),
     // Lv. 160 boss flames, each line rounded to the hundredth: LUK T6 9 × 6 = 54; DEX+LUK T5 5 × 5 = 25 ×
@@ -118,8 +120,6 @@ describe("PUT /api/quanah/items/:key", () => {
     expect(h.flameScore).toBeCloseTo(175.38, 2);
     // Best: All Stats T7 102.55, LUK T7 63, DEX+LUK T7 35 × 1.125 = 39.38, and a 35 (STR+LUK or INT+LUK).
     expect(h.flameBest).toBeCloseTo(239.93, 2);
-    expect(b.build!.lines.find((l) => l.skill === "Registry")).toEqual({ skill: "Registry", have: 1, need: 3 });
-    expect(b.build!.have).toBe(3);
   });
   it("refuses what the item can't have, saying why", async () => {
     await make();
@@ -131,8 +131,12 @@ describe("PUT /api/quanah/items/:key", () => {
       ["libae-hat", { flames: { LUK: 2 } }, "This item can't roll LUK at tier 2"],
       ["libae-hat", { potential: { rank: "legendary", lines: ["LUK +14%", null, null] } }, 'Line 1 can\'t be "LUK +14%" on this item'],
       ["ring-restraint", { potential: { rank: "rare", lines: [null, null, null] } }, "This item can't have potential"],
-      ["libae-weapon", { skills: ["Registry", null, null] }, "Only Libae's hat, top, bottom, shoes, gloves and cape have skill lines and jewels"],
-      ["libae-hat", { skills: ["Fireball", null, null] }, 'Unknown skill line "Fireball"'],
+      ["emblem", { modes: Array(7).fill(0) }, "This item takes no stars in Quanah"],
+      ["pitched-berserked", { modes: [4, 0, 0, 0, 0, 0, 0] }, ""], // four ways at a star
+      ["pitched-berserked", { modes: [0] }, ""], // one for each star from 15★ to 21★
+      ["libae-hat", { copies: 1 }, "This item's spares aren't counted"],
+      ["eternal-hat", { copies: 1 }, "This item's spares aren't counted"], // (its boxes are, on Progress)
+      ["emblem", { bossMax: 1 }, "Only a secondary's double prime can have Boss Damage % lines"],
       ["libae-hat", { ring: 4 }, "Only the rings have a level here"],
       ["libae-hat", { level: 150 }, "Only the Inspector's Mapae's level can be typed"],
       ["libae-hat", { att: 200 }, "Only Libae's weapon's attack can be typed"],
@@ -149,12 +153,26 @@ describe("PUT /api/quanah/items/:key", () => {
     expect((await save("ring-restraint", { ...BLANK, ring: 5 })).status).toBe(204);
     expect(item(await board(), "ring-restraint").saved.ring).toBe(5);
   });
-  it("the weapon, secondary and emblem count ATT %, and Boss Damage % once switched on", async () => {
+  it("a secondary counts ATT % and Boss Damage % mixed; its double prime ATT % only until Boss lines are allowed (the owner, v6.2.0)", async () => {
     await make();
-    await ok(save("secondary", { ...BLANK, potential: { rank: "legendary", lines: ["ATT +12%", "Boss Damage +40%", "ATT +9%"] } }));
-    expect(item(await board(), "secondary").lines).toEqual({ lines: 2, prime: 1 });
-    await make({ ...NL, wseBoss: true });
-    expect(item(await board(), "secondary").lines).toEqual({ lines: 3, prime: 1 });
+    const at = async (bossMax?: number) => {
+      await ok(save("secondary", { ...BLANK, potential: { rank: "legendary", lines: ["ATT +12%", "Boss Damage +40%", "ATT +9%"] }, ...(bossMax === undefined ? {} : { bossMax }) }));
+      return item(await board(), "secondary");
+    };
+    expect(await at()).toMatchObject({ lines: { lines: 3, prime: 2 }, doublePrime: false });
+    expect(await at(1)).toMatchObject({ doublePrime: true, saved: { bossMax: 1 } });
+  });
+  it("an item's spares on hand", async () => {
+    await make();
+    await ok(save("pitched-berserked", { ...BLANK, copies: 3 }));
+    expect(item(await board(), "pitched-berserked").saved.copies).toBe(3);
+  });
+  it("what was typed on a Libae piece before v6.2.0 (skill lines, jewels) is kept when it's saved again", async () => {
+    await make();
+    const old = { skills: ["Registry", "White Hole", null], jewels: 2 };
+    await db().quanahItem.create({ data: { ownerId: SOLE_OWNER, item: "libae-hat", data: JSON.stringify({ ...BLANK, ...old }) } });
+    await ok(save("libae-hat", { ...BLANK, stars: 21 }));
+    expect(item(await board(), "libae-hat").saved).toMatchObject({ stars: 21, ...old });
   });
   it("the Mapae's level: its lines are a Lv. 140 accessory's until it's changed, then the new level's", async () => {
     await make();
@@ -195,16 +213,14 @@ describe("PUT /api/quanah/items/:key", () => {
 });
 
 describe("GET /api/quanah/items/:key/options", () => {
-  it("an item's star limit, flame grid, potential lines and skill lines; the Mapae's at a level being typed", async () => {
+  it("an item's star limit, flame grid and potential lines; the Mapae's at a level being typed", async () => {
     await make();
     const hat = (await ok(api().get("/api/quanah/items/libae-hat/options"))).body;
     expect(hat.starMax).toBe(30);
     expect(hat.flames.find((r: { stat: string }) => r.stat === "LUK").values).toEqual([null, null, 27, 36, 45, 54, 63]);
     expect(hat.potential.legendary[0].map((o: { line: string }) => o.line)).toContain("LUK +13%");
-    expect(hat.skills).toContain("Registry");
     const mapae = (await ok(api().get("/api/quanah/items/mapae/options?level=160"))).body;
     expect(mapae.potential.legendary[0].map((o: { line: string }) => o.line)).toContain("LUK +13%");
-    expect(mapae.skills).toBeNull();
     // the Libae weapon's attack flames are a share of the attack being typed
     const w = (await ok(api().get("/api/quanah/items/libae-weapon/options?att=276"))).body;
     expect(w.flames.find((r: { stat: string }) => r.stat === "ATT").values[2]).toBeGreaterThan(0);

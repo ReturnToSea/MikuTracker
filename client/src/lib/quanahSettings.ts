@@ -1,4 +1,4 @@
-import type { QuanahActivity, QuanahResource } from "@miku/shared";
+import type { QuanahActivity, QuanahFlameGoal, QuanahResource } from "@miku/shared";
 
 // Quanah's Settings page (v6.1.0): its labels, and a run's time typed as m:ss.
 
@@ -6,7 +6,8 @@ export const RATE_ROWS: readonly [QuanahActivity, string][] = [
   ["proving", "Proving Fields 1-1 / 1-2"],
   ["levelSim", "Levelling Battlesim"],
   ["fragSim", "Fragment-focused Battlesim"],
-  ["advanced", "Advanced Fields 3-2 / 3-3"],
+  ["a32", "3-2 (solo)"],
+  ["a33", "3-3 (party)"],
 ];
 export const RESOURCE_LABELS: readonly [QuanahResource, string][] = [
   ["exp", "EXP"],
@@ -17,6 +18,18 @@ export const RESOURCE_LABELS: readonly [QuanahResource, string][] = [
   ["mapae", "Mapae Fragments"],
   ["hexa", "HEXA fragments"],
 ];
+
+export const FLAME_GOALS: readonly [QuanahFlameGoal, string][] = [
+  ["libae", "Stage 2: Libae"],
+  ["libaeWeapon", "Stage 2: Libae's weapon"],
+  ["stage3", "Stage 3: Pitched, Dawn"],
+  ["stage4", "Stage 4: Pitched, Eternals"],
+  ["arcaneWeapon", "Stage 4: Arcane weapon"],
+  ["arcaneArmor", "Stage 4: Arcane armor"],
+];
+// A flame goal's scores by item level: "Lv. 160: 171 · Lv. 200: 187" (just the score when there's one level).
+export const scoresText = (scores: readonly { level: number; score: number }[]): string =>
+  scores.length === 1 ? String(Math.round(scores[0]!.score)) : scores.map((s) => `Lv. ${s.level}: ${Math.round(s.score)}`).join(" · ");
 
 // What a Settings box allows: its range, whole numbers only (rounded), and whether it can be empty ("not known yet").
 export interface BoxRule {
@@ -33,6 +46,18 @@ export function readBox(text: string, { min = 0, max, whole = false, empty = fal
   const n = parse(t);
   const v = whole ? Math.round(n) : n;
   return v >= min && v <= max ? v : undefined; // (NaN is neither)
+}
+
+// EXP typed short or in full (v6.2.0: "2T", "500B", "2,000,000,000,000"), and shown short when that's exact.
+const EXP_UNITS = [["T", 1e12], ["B", 1e9], ["M", 1e6], ["K", 1e3]] as const;
+export function parseExp(t: string): number {
+  const m = /^(\d+\.?\d*|\.\d+)\s*([KMBT])?$/i.exec(t.trim());
+  return m ? Math.round(Number(m[1]) * (EXP_UNITS.find(([u]) => u === m[2]?.toUpperCase())?.[1] ?? 1)) : NaN;
+}
+export function expText(n: number): string {
+  const [unit, size] = EXP_UNITS.find(([, s]) => n >= s) ?? ["", 1];
+  const short = String(n / size);
+  return unit && short.length <= 6 ? `${short}${unit}` : n.toLocaleString("en-US");
 }
 
 // "2:40" ↔ 160 seconds; a bare number is seconds; anything else isn't a time (NaN).

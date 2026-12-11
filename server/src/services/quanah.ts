@@ -1,12 +1,12 @@
 import { type QuanahCharacterInput, type QuanahItemInput, quanahItemInput, STAT_VALUE_DEFAULTS } from "@miku/shared";
 import { bestFlameScore, flameScore, flameWeights } from "../calc/flames";
 import { type FlameRow, flameGrid } from "../calc/gearDetails";
-import { allQuanahItems, type BuildCount, buildCount, countLines, isDoublePrime, type LineCount, type LineRule, type QuanahDef, quanahCatalog, type TopLines } from "../calc/quanah";
+import { allQuanahItems, buildCount, countLines, hasSpares, isDoublePrime, type LineCount, type LineRule, type QuanahDef, quanahCatalog, takesBossMax, type TopLines, usualModes } from "../calc/quanah";
 import { db } from "../db";
 import { branchesOf } from "../gameFigures/gear";
 import { jobStats } from "../gameFigures/jobStats";
 import { nearestLine, potentialOptions } from "../gameFigures/potential";
-import { HOLOGRAM_SKILLS, LIBAE_PIECES, MAPAE, QUANAH_ENDS } from "../gameFigures/quanah";
+import { LIBAE_PIECES, MAPAE, QUANAH_ENDS, type QuanahBuild } from "../gameFigures/quanah";
 import { HttpError } from "../http";
 import { iconFiles } from "./icons";
 import { parseSaved } from "./saved";
@@ -27,11 +27,13 @@ export interface QuanahItemView {
   flames: boolean; // it can have flames
   potential: boolean; // it can have potential
   rule: LineRule;
-  skills: boolean;
   ring: boolean;
   levelBox: boolean;
   levelConfirmed: boolean; // the Mapae's level: false until checked in game
   attBox: boolean;
+  bossBox: boolean; // a secondary: how many of its double prime's lines can be Boss Damage % (v6.2.0; an emblem can't roll it)
+  modes: number[]; // how it's starred from 15★ to 21★: its own picks, or its kind's usual way (v6.2.0)
+  spares: boolean; // its spare copies are typed on it (not Libae's or the Mapae: never short of them; the Eternals': boxes, on Progress)
   saved: QuanahItemInput; // as typed (none: not obtained, nothing set)
   lines: LineCount; // the potential lines that count
   doublePrime: boolean; // all three lines right, two of them prime (v6.1.1)
@@ -42,7 +44,6 @@ export interface QuanahBoard {
   ends: string; // when the event world closes
   character: QuanahCharacterView | null;
   sections: { key: string; title: string; groups: { key: string; title: string; items: QuanahItemView[] }[] }[];
-  build: BuildCount | null;
 }
 
 const BLANK: QuanahItemInput = { have: false, stars: 0, flames: {}, potential: null };
@@ -50,7 +51,7 @@ const BLANK: QuanahItemInput = { have: false, stars: 0, flames: {}, potential: n
 async function character(ownerId: string) {
   return db().quanahCharacter.findUnique({ where: { ownerId } });
 }
-async function savedItems(ownerId: string): Promise<Record<string, QuanahItemInput>> {
+export async function savedItems(ownerId: string): Promise<Record<string, QuanahItemInput>> {
   const rows = await db().quanahItem.findMany({ where: { ownerId } });
   return Object.fromEntries(rows.flatMap((r) => {
     const v = parseSaved(r.data, quanahItemInput);
@@ -60,7 +61,7 @@ async function savedItems(ownerId: string): Promise<Record<string, QuanahItemInp
 
 // The Legendary rank's lines: its first line's (only Legendary-value lines can be the first line: prime),
 // and any line's (the Legendary and Unique values: what counts).
-function topLines(def: QuanahDef): TopLines {
+export function topLines(def: Pick<QuanahDef, "potential" | "level">): TopLines {
   const legendary = def.potential ? potentialOptions(def.potential, def.level).legendary : undefined;
   return { legendary: new Set(legendary?.[0]?.map((o) => o.line) ?? []), top: new Set(legendary?.flat().map((o) => o.line) ?? []) };
 }
@@ -76,7 +77,7 @@ function readItem(def: QuanahDef, v: QuanahItemInput): QuanahItemInput {
 
 export async function quanahBoard(ownerId: string): Promise<QuanahBoard> {
   const c = await character(ownerId);
-  if (!c) return { ends: QUANAH_ENDS, character: null, sections: [], build: null };
+  if (!c) return { ends: QUANAH_ENDS, character: null, sections: [] };
   const saved = await savedItems(ownerId);
   const icons = iconFiles();
   const stats = jobStats(c.job, branchesOf(c.job));
@@ -100,27 +101,36 @@ export async function quanahBoard(ownerId: string): Promise<QuanahBoard> {
           flames: grid.length > 0,
           potential: def.potential !== null,
           rule: def.rule,
-          skills: def.skills,
           ring: def.ring,
           levelBox: def.levelBox,
           levelConfirmed: !def.levelBox || MAPAE.levelConfirmed,
           attBox: def.attBox,
+          bossBox: takesBossMax(def),
+          modes: v.modes ?? usualModes(def.key),
+          spares: hasSpares(def),
           saved: v,
-          lines: countLines(def.rule, v.potential?.lines ?? [], c.job, topLines(def), c.wseBoss),
-          doublePrime: v.have && isDoublePrime(def.rule, v.potential?.lines ?? [], c.job, topLines(def), c.wseBoss),
+          lines: countLines(def.rule, v.potential?.lines ?? [], c.job, topLines(def)),
+          doublePrime: v.have && isDoublePrime(def.rule, v.potential?.lines ?? [], c.job, topLines(def), v.bossMax),
           flameScore: weights ? flameScore(grid, weights, v.flames) / 100 : null,
           flameBest: weights ? bestFlameScore(grid, weights) / 100 : null,
         };
       }),
     })),
   }));
-  const pieces = LIBAE_PIECES.filter((p) => p.skills).map((p) => saved[p.key]?.skills ?? []);
   return {
     ends: QUANAH_ENDS,
-    character: { name: c.name, job: c.job as QuanahCharacterInput["job"], level: c.level, build: c.build as QuanahCharacterInput["build"], arcane: c.arcane, dawn: c.dawn, wseBoss: c.wseBoss, createdAt: c.createdAt.toISOString() },
+    character: { name: c.name, job: c.job as QuanahCharacterInput["job"], level: c.level, arcane: c.arcane, dawn: c.dawn, createdAt: c.createdAt.toISOString() },
     sections,
-    build: buildCount(c.build as QuanahCharacterInput["build"], pieces),
   };
+}
+
+// What was typed on the gear until v6.2.0 (a Libae piece's skill lines and max-level jewels): 18 / 18's and the jewels'
+// starting numbers on Progress.
+export async function typedOnGear(ownerId: string): Promise<{ skills: number; jewels: number }> {
+  const c = await character(ownerId);
+  const saved = await savedItems(ownerId);
+  const pieces = LIBAE_PIECES.filter((p) => p.skills).map((p) => saved[p.key]);
+  return { skills: c?.build ? buildCount(c.build as QuanahBuild, pieces.map((p) => p?.skills ?? [])).have : 0, jewels: pieces.reduce((a, p) => a + (p?.jewels ?? 0), 0) };
 }
 
 // Makes the Quanah character, or changes it. Its class can't change (the owner: its gear is the class's;
@@ -128,7 +138,7 @@ export async function quanahBoard(ownerId: string): Promise<QuanahBoard> {
 export async function saveQuanahCharacter(ownerId: string, input: QuanahCharacterInput) {
   const c = await character(ownerId);
   if (c && c.job !== input.job) throw new HttpError(409, "The class can't change: delete the Quanah character and make it again.");
-  await db().quanahCharacter.upsert({ where: { ownerId }, create: { ownerId, ...input }, update: input });
+  await db().quanahCharacter.upsert({ where: { ownerId }, create: { ownerId, ...input, build: "" }, update: input });
 }
 // Deleting the Quanah character takes its gear with it.
 export async function deleteQuanahCharacter(ownerId: string) {
@@ -155,11 +165,10 @@ export interface QuanahItemOptions {
   starMax: number;
   flames: FlameRow[];
   potential: Partial<Record<string, { line: string; chance: number }[][]>> | null;
-  skills: readonly string[] | null;
 }
 export async function quanahItemOptions(ownerId: string, key: string, level?: number, att?: number): Promise<QuanahItemOptions> {
   const { def } = await itemFor(ownerId, key, { level, att });
-  return { starMax: def.starMax, flames: flameGrid(def.di), potential: def.potential ? potentialOptions(def.potential, def.level) : null, skills: def.skills ? HOLOGRAM_SKILLS : null };
+  return { starMax: def.starMax, flames: flameGrid(def.di), potential: def.potential ? potentialOptions(def.potential, def.level) : null };
 }
 
 // Saves an item, each value checked against what the item can have.
@@ -178,11 +187,16 @@ export async function saveQuanahItem(ownerId: string, key: string, input: Quanah
       if (line !== null && !lines[i]!.some((o) => o.line === line)) throw new HttpError(400, `Line ${i + 1} can't be "${line}" on this item`);
     });
   }
-  if ((input.skills !== undefined || input.jewels !== undefined) && !def.skills) throw new HttpError(400, "Only Libae's hat, top, bottom, shoes, gloves and cape have skill lines and jewels");
-  for (const s of input.skills ?? []) if (s !== null && !(HOLOGRAM_SKILLS as readonly string[]).includes(s)) throw new HttpError(400, `Unknown skill line "${s}"`);
+  if (input.modes !== undefined && def.starMax === 0) throw new HttpError(400, "This item takes no stars in Quanah");
+  if (input.copies !== undefined && !hasSpares(def)) throw new HttpError(400, "This item's spares aren't counted");
+  if (input.bossMax !== undefined && !takesBossMax(def)) throw new HttpError(400, "Only a secondary's double prime can have Boss Damage % lines");
   if (input.ring !== undefined && !def.ring) throw new HttpError(400, "Only the rings have a level here");
   if (def.ring && (input.stars > 0 || input.potential || Object.keys(input.flames).length > 0)) throw new HttpError(400, "The rings take only a level here");
   if (input.level !== undefined && !def.levelBox) throw new HttpError(400, "Only the Inspector's Mapae's level can be typed");
   if (input.att !== undefined && !def.attBox) throw new HttpError(400, "Only Libae's weapon's attack can be typed");
-  await db().quanahItem.upsert({ where: { ownerId_item: { ownerId, item: key } }, create: { ownerId, item: key, data: JSON.stringify(input) }, update: { data: JSON.stringify(input) } });
+  // (what was typed here before v6.2.0 is kept: Progress's 18 / 18 and jewels start from it until they're typed)
+  const old = (await savedItems(ownerId))[key];
+  const { skills, jewels } = old ?? {};
+  const data = JSON.stringify({ ...input, skills, jewels });
+  await db().quanahItem.upsert({ where: { ownerId_item: { ownerId, item: key } }, create: { ownerId, item: key, data }, update: { data } });
 }

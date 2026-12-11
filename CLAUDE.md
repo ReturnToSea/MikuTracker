@@ -64,6 +64,11 @@ Personal website for tracking MapleStory (GMS) characters on Kronos and Hyperion
 ## How we work
 
 - **Discuss before building.** The owner likes to understand each part first: explain the plan, the code and the imports in plain language, and ask when a behavior is a product decision rather than guessing.
+  - **Planning:** ask with the question picker, the recommended option first, as many questions as it takes. For a new or changed page, then **mockups opened in the owner's browser** (kept in `tempdata/`), revised until they agree.
+  - **While the owner is listing notes, only collect them:** they often send several messages. Make the changes together once they say they're done.
+  - **A version is built in one go**, not in parts (parts would be separate versions). Stop only for a real product decision or two of their rules contradicting; decide small things and list them at the end.
+  - **Before committing a version that changes a page, open a QA copy with the owner's data** for them to click through, and commit only once they've agreed. Restarting it loses what they've typed in it: ask first, and save anything needed.
+- **Short text on the pages** (the owner): name · have / need · hours, no sentences in the lines.
 - **Versioning:** `MAJOR.MINOR.PATCH` by importance (the owner's scheme, not strict semver): the first number for major changes, the second for features, the third for small fixes. The planned versions are listed in `PLAN.md`. **Before committing, say what the next version should be and get agreement.** Every version gets:
   - a `CHANGELOG.md` entry
   - the same `version` in all four `package.json` files (root, server, shared, client)

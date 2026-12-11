@@ -1,39 +1,117 @@
-import { CLASSES, POTENTIAL_RANKS, QUANAH_BUILDS, QUANAH_LEVEL_MIN, type QuanahCharacterInput, type QuanahItemInput } from "@miku/shared";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
-import { useDeleteQuanahCharacter, useQuanah, useQuanahOptions, useSaveQuanahCharacter, useSaveQuanahItem } from "../api/hooks";
-import type { QuanahBoard, QuanahItemView } from "../api/types";
+import { CLASSES, POTENTIAL_RANKS, QUANAH_LEVEL_MIN, QUANAH_MODE_FROM, QUANAH_SAFEST, type QuanahCharacterInput, type QuanahItemInput } from "@miku/shared";
+import { Fragment, useEffect, useState } from "react";
+import { useDeleteQuanahCharacter, useQuanah, useQuanahOptions, useQuanahProgress, useQuanahStarForce, useSaveQuanahCharacter, useSaveQuanahItem, useSaveQuanahProgress } from "../api/hooks";
+import type { QuanahBoard, QuanahItemView, QuanahProgressBoard } from "../api/types";
 import { Stars } from "../components/GearDetails";
+import { Box } from "../components/QuanahBox";
 import { lineChoices, rankName, toggleFlame, withRank } from "../lib/gearDetails";
-import { draftOf, fitPotential, flameText, groupCount, isDirty, potentialText, ringText, skillShort, starsText, toSave } from "../lib/quanah";
+import { copiesNeeded, copiesText, costText, countText, draftOf, fitPotential, flameText, groupCount, isDirty, needSum, potentialText, ringText, starsText, toFarmText, toSave, wayShort } from "../lib/quanah";
+import { timeText } from "../lib/quanahProgress";
 
 // Event World: Quanah's Gear tab (v6.0.0, event mode; layout B of five mockups, tempdata/v60/mockups/):
 // the one Quanah character, then a table per section (In Quanah, Post Quanah), a row per item; a row
-// opens its editor under it. Hours, Crystals and Mapae Fragments show "—": v6.1.0 works them out by section, on
-// the Progress page (by item: still to decide, PLAN.md v6.2.0).
+// opens its editor under it. v6.2.0: how each item is starred and its copies; what each one still takes over
+// every stage (Crystals, the time upgrading), from the Progress page's plan.
 
-const NEW: QuanahCharacterInput = { name: "", job: "Night Lord", level: QUANAH_LEVEL_MIN, build: "EU", arcane: false, dawn: false, wseBoss: false };
+const NEW: QuanahCharacterInput = { name: "", job: "Night Lord", level: QUANAH_LEVEL_MIN, arcane: false, dawn: false };
 const SUB = {
   in: "Everything used while in Quanah. Libae's gear is lost at the leap; the rest leaves with you.",
   post: "For after the leap.",
 } as const;
 const DASH = "—";
 
-// The hours left and what's still needed, by item: not yet (the Progress page has them by section).
-function Sums() {
+type Needs = QuanahProgressBoard["items"];
+
+// What items still take together, every stage's: the hours upgrading, the Crystals and the Mapae Fragments.
+function Sums({ items, needs }: { items: QuanahItemView[]; needs: Needs | undefined }) {
+  const s = needs && needSum(items.map((i) => i.key), needs);
   return (
-    <span className="q-sum" title="Not worked out by item yet: the Progress tab has the hours by section">
-      <b>{DASH} h</b>
+    <span className="q-sum" title="Still to do: the time upgrading (the farming is on the Progress tab), and what it costs">
+      <b>{s ? timeText(s.hours) : DASH}</b>
       <span>
-        {DASH} <span className="muted">Crystals</span>
+        {s ? costText(s.crystals) : DASH} <span className="muted">Crystals</span>
       </span>
       <span>
-        {DASH} <span className="muted">Mapae Fragments</span>
+        {s ? costText(s.mapae) : DASH} <span className="muted">Mapae Fragments</span>
       </span>
     </span>
   );
 }
 
-function CharacterForm({ start, onSave, saving, error, onDelete, children }: { start: QuanahCharacterInput; onSave: (c: QuanahCharacterInput) => void; saving: boolean; error: string | null; onDelete?: () => void; children?: ReactNode }) {
+// How the item is starred (v6.2.0, the owner: a row a star, in the editor's own look): a way to tap at each star from
+// 15★, with what it costs to 22★ and the copies its booms use up, worked out as they're picked.
+function StarTable({ item, d, set }: { item: QuanahItemView; d: QuanahItemInput; set: (p: Partial<QuanahItemInput>) => void }) {
+  const modes = d.modes ?? item.modes;
+  const t = useQuanahStarForce(item.key, d.have ? d.stars : 0, modes);
+  const run = t.data?.run;
+  const all = (way: number) => set({ modes: modes.map(() => way) });
+  const need = run ? copiesNeeded(d.have, run.booms) : null;
+  return (
+    <>
+      <h4 className="q-sfh">
+        <span>Star Force to 22★</span>
+        <span className="row">
+          <button type="button" className="q-small" onClick={() => all(QUANAH_SAFEST)}>
+            Safest
+          </button>
+          <button type="button" className="q-small" onClick={() => all(0)}>
+            No Safeguard
+          </button>
+        </span>
+      </h4>
+      {t.error && <p className="error small">{t.error.message}</p>}
+      {t.data && (
+        <>
+          <table className="flames q-sft">
+            <thead>
+              <tr>
+                <th />
+                <th>Mode</th>
+                <th>Success</th>
+                <th>Boom</th>
+                <th>{item.key === "mapae" ? "Fragments" : "Crystals"}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {t.data.stars.map(({ star, ways }) => {
+                const j = star - QUANAH_MODE_FROM;
+                const w = ways[modes[j]!]!;
+                return (
+                  <tr key={star}>
+                    <th scope="row">{star}★</th>
+                    <td>
+                      {ways.map((x, i) => (
+                        <button key={x.name} type="button" className="flame" aria-pressed={modes[j] === i} aria-label={`${star}★: ${x.name}`} title={x.name} onClick={() => set({ modes: modes.map((m, k) => (k === j ? i : m)) })}>
+                          {wayShort(x.name)}
+                        </button>
+                      ))}
+                    </td>
+                    <td>{(w.success * 100).toFixed(1)}%</td>
+                    <td>{(w.boom * 100).toFixed(1)}%</td>
+                    <td>{costText(w.cost)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {item.spares && (
+            <label className="small q-copies">
+              Copies
+              <input className="text-input count" type="number" aria-label="Copies on hand" min={0} max={10_000} value={d.copies ?? 0} onChange={(e) => set({ copies: Math.max(0, Math.min(10_000, Math.floor(Number(e.target.value) || 0))) })} />{" "}
+              <span className="muted">/ {need === null ? DASH : countText(need)}</span>
+            </label>
+          )}
+          <div className="tiny muted" role="status">
+            {run ? `${costText(run.cost)} ${item.key === "mapae" ? "Mapae Fragments" : "Crystals"} · ${run.booms.toFixed(1)} booms` : ""}
+            {item.spares && need !== null && toFarmText(need, d.copies ?? 0) && ` · ${toFarmText(need, d.copies ?? 0)}`}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function CharacterForm({ start, onSave, saving, error, onDelete }: { start: QuanahCharacterInput; onSave: (c: QuanahCharacterInput) => void; saving: boolean; error: string | null; onDelete?: () => void }) {
   const [c, setC] = useState(start);
   const [asking, setAsking] = useState(false);
   // (by its contents: the page gives a new object each time it draws, which mustn't drop what's typed)
@@ -60,16 +138,6 @@ function CharacterForm({ start, onSave, saving, error, onDelete, children }: { s
           Level
           <input className="text-input count" type="number" aria-label="Level" min={QUANAH_LEVEL_MIN} max={300} value={c.level} onChange={(e) => set({ level: Math.floor(Number(e.target.value) || 0) })} />
         </label>
-        <div className="field">
-          Build
-          <div className="segmented" role="group" aria-label="Build">
-            {QUANAH_BUILDS.map((b) => (
-              <button key={b} type="button" aria-pressed={c.build === b} onClick={() => set({ build: b })}>
-                {b}
-              </button>
-            ))}
-          </div>
-        </div>
         <div className="row">
           <button type="button" className="btn" disabled={!changed || saving || c.name.trim() === ""} onClick={() => onSave(c)}>
             {onDelete ? "Save" : "Make my Quanah character"}
@@ -97,7 +165,6 @@ function CharacterForm({ start, onSave, saving, error, onDelete, children }: { s
           )}
         </div>
       </div>
-      {children}
       {error && <p className="error small">{error}</p>}
       {!onDelete && <p className="tiny muted">One Quanah character, typed by hand (it isn't in Nexon's rankings, and only shows in event mode).</p>}
     </section>
@@ -217,35 +284,33 @@ function Editor({ item, onClose }: { item: QuanahItemView; onClose: () => void }
                 </div>
               </>
             )}
-            {item.skills && o.skills && (
+            {item.bossBox && (
               <>
-                <h4>Skill lines</h4>
-                <div className="q-pot">
-                  {[0, 1, 2].map((i) => (
-                    <label key={i}>
-                      <span>Skill {i + 1}</span>
-                      <select aria-label={`Skill line ${i + 1}`} value={d.skills?.[i] ?? ""} onChange={(e) => set({ skills: (d.skills ?? [null, null, null]).map((s, j) => (j === i ? e.target.value || null : s)) })}>
-                        <option value="">—</option>
-                        {o.skills!.map((s) => (
-                          <option key={s}>{s}</option>
+                <h4>Double prime</h4>
+                <div className="row small">
+                  <div className="segmented" role="group" aria-label="Double prime lines">
+                    <button type="button" aria-pressed={!d.bossMax} onClick={() => set({ bossMax: 0 })}>
+                      ATT only
+                    </button>
+                    <button type="button" aria-pressed={Boolean(d.bossMax)} onClick={() => set({ bossMax: d.bossMax || 1 })}>
+                      ATT and Boss
+                    </button>
+                  </div>
+                  {Boolean(d.bossMax) && (
+                    <label>
+                      at most{" "}
+                      <select aria-label="Most Boss lines" value={d.bossMax} onChange={(e) => set({ bossMax: Number(e.target.value) })}>
+                        {[1, 2, 3].map((n) => (
+                          <option key={n}>{n}</option>
                         ))}
-                      </select>
+                      </select>{" "}
+                      / 3 Boss
                     </label>
-                  ))}
+                  )}
                 </div>
-                <h4>Jewels</h4>
-                <label className="small">
-                  Max-level jewels{" "}
-                  <select aria-label="Max-level jewels" value={d.jewels ?? 0} onChange={(e) => set({ jewels: Number(e.target.value) })}>
-                    {[0, 1, 2, 3].map((n) => (
-                      <option key={n}>{n}</option>
-                    ))}
-                  </select>{" "}
-                  of 3
-                </label>
-                <p className="tiny muted">Assumes the right jewels for the build (each socket's colour and level: a later version).</p>
               </>
             )}
+            {item.starMax > 0 && <StarTable item={item} d={d} set={set} />}
           </div>
           {o.flames.length > 0 && (
             <div>
@@ -287,9 +352,32 @@ function Editor({ item, onClose }: { item: QuanahItemView; onClose: () => void }
   );
 }
 
-function ItemTable({ board, section }: { board: QuanahBoard; section: QuanahBoard["sections"][number] }) {
+// The Eternal boxes on hand (v6.2.0), each any of its pieces: the normal one, and the rarer one (none of its pieces shown
+// with Arcane on).
+function Boxes({ items }: { items: QuanahItemView[] }) {
+  const progress = useQuanahProgress(true);
+  const save = useSaveQuanahProgress();
+  const p = progress.data?.progress;
+  if (!p) return null;
+  const rare = items.some((i) => i.key === "eternal-gloves");
+  const rule = { max: 10_000, whole: true };
+  return (
+    <span className="q-boxes">
+      {" "}
+      · boxes: hat / top / bottom / shoulder <Box value={p.boxes} label="Eternal boxes on hand: hat, top, bottom or shoulder" rule={rule} onCommit={(v) => save.change((p) => ({ ...p, boxes: v! }))} />
+      {rare && (
+        <>
+          {" "}
+          · gloves / cape / shoes <Box value={p.rareBoxes} label="Eternal boxes on hand: gloves, cape or shoes" rule={rule} onCommit={(v) => save.change((p) => ({ ...p, rareBoxes: v! }))} />
+        </>
+      )}
+      {save.error && <span className="error"> {save.error.message}</span>}
+    </span>
+  );
+}
+
+function ItemTable({ section, needs }: { section: QuanahBoard["sections"][number]; needs: Needs | undefined }) {
   const [open, setOpen] = useState<string | null>(null);
-  const build = new Set<string>(board.build?.lines.map((l) => l.skill));
   return (
     <div className="table-scroll">
       <table className="q-table">
@@ -301,9 +389,9 @@ function ItemTable({ board, section }: { board: QuanahBoard; section: QuanahBoar
             <th>Stars</th>
             <th>Potential</th>
             <th>Flame score</th>
-            <th>Skill lines</th>
-            <th>Jewels</th>
-            <th>Hours left</th>
+            <th title="On hand / what starring it takes on average">Copies</th>
+            <th>Crystals</th>
+            <th title="The time upgrading it (the farming is on the Progress tab)">Upgrading</th>
           </tr>
         </thead>
         <tbody>
@@ -313,10 +401,12 @@ function ItemTable({ board, section }: { board: QuanahBoard; section: QuanahBoar
                 <td colSpan={9}>
                   {g.title} {groupCount(g.key, g.items) && <span className="cnt">· {groupCount(g.key, g.items)}</span>}
                   {g.key === "wse" && <span className="tiny muted"> · weapon: Libae's (W)</span>}
+                  {g.key === "eternal" && <Boxes items={g.items} />}
                 </td>
               </tr>
               {g.items.map((i) => {
                 const p = potentialText(i);
+                const need = needs?.[i.key];
                 return (
                   <Fragment key={i.key}>
                     <tr className={`item${open === i.key ? " q-picked" : ""}`} onClick={() => setOpen(open === i.key ? null : i.key)}>
@@ -346,16 +436,9 @@ function ItemTable({ board, section }: { board: QuanahBoard; section: QuanahBoar
                         )}
                       </td>
                       <td>{flameText(i)}</td>
-                      <td>
-                        {i.skills &&
-                          (i.saved.skills ?? [null, null, null]).map((s, k) => (
-                            <span key={k} className={`chip ${s && build.has(s) ? "ok" : "no"}`}>
-                              {s ? skillShort(s) : DASH}
-                            </span>
-                          ))}
-                      </td>
-                      <td>{i.skills ? `${i.saved.jewels ?? 0} / 3` : ""}</td>
-                      <td className="muted">{DASH}</td>
+                      <td>{needs ? copiesText(i, need?.booms ?? 0) : DASH}</td>
+                      <td>{need ? `${costText(need.cost)}${i.key === "mapae" ? " Frags" : ""}` : DASH}</td>
+                      <td>{need ? timeText(need.hours) : needs && !i.ring && i.saved.have ? "done" : DASH}</td>
                     </tr>
                     {open === i.key && (
                       <tr className="q-edit-row">
@@ -381,7 +464,8 @@ export function QuanahGearPage() {
   const del = useDeleteQuanahCharacter();
   const b = q.data;
   const c = b?.character ?? null;
-  const toggle = (p: Partial<QuanahCharacterInput>) => c && saveChar.mutate({ name: c.name, job: c.job, level: c.level, build: c.build, arcane: c.arcane, dawn: c.dawn, wseBoss: c.wseBoss, ...p });
+  const toggle = (p: Partial<QuanahCharacterInput>) => c && saveChar.mutate({ name: c.name, job: c.job, level: c.level, arcane: c.arcane, dawn: c.dawn, ...p });
+  const needs = useQuanahProgress(c !== null).data?.items;
   return (
     <div className="q-stack">
       <h1 className="visually-hidden">Quanah Gear</h1>
@@ -390,15 +474,9 @@ export function QuanahGearPage() {
       {b && !c && <CharacterForm start={NEW} saving={saveChar.isPending} error={saveChar.error?.message ?? null} onSave={(x) => saveChar.mutate(x)} />}
       {b && c && (
         <>
-          <CharacterForm start={{ name: c.name, job: c.job, level: c.level, build: c.build, arcane: c.arcane, dawn: c.dawn, wseBoss: c.wseBoss }} saving={saveChar.isPending} error={saveChar.error?.message ?? null} onSave={(x) => saveChar.mutate(x)} onDelete={() => del.mutate()}>
-            {b.build && (
-              <p className="tiny muted q-buildline">
-                {c.build} build: {b.build.have} / 18 lines ({b.build.lines.map((l) => `${skillShort(l.skill)} ${l.have}/${l.need}`).join(" · ")})
-              </p>
-            )}
-          </CharacterForm>
-          <div className="q-total" title="Not worked out by item yet: the Progress tab has the hours by section">
-            Total to finish <Sums />
+          <CharacterForm start={{ name: c.name, job: c.job, level: c.level, arcane: c.arcane, dawn: c.dawn }} saving={saveChar.isPending} error={saveChar.error?.message ?? null} onSave={(x) => saveChar.mutate(x)} onDelete={() => del.mutate()} />
+          <div className="q-total">
+            Total to upgrade <Sums items={b.sections.flatMap((s) => s.groups.flatMap((g) => g.items))} needs={needs} />
           </div>
           {b.sections.map((s) => (
             <section key={s.key} className="block q-sec" aria-label={s.title}>
@@ -407,18 +485,13 @@ export function QuanahGearPage() {
                   <h2>{s.title}</h2>
                   <div className="tiny muted">{SUB[s.key as keyof typeof SUB]}</div>
                 </div>
-                <Sums />
+                <Sums items={s.groups.flatMap((g) => g.items)} needs={needs} />
                 <div className="q-toggles">
                   <span className="tiny muted">Show:</span>
                   {s.key === "in" ? (
-                    <>
-                      <button type="button" className="q-toggle" aria-pressed={c.dawn} onClick={() => toggle({ dawn: !c.dawn })}>
-                        Dawn
-                      </button>
-                      <button type="button" className="q-toggle" aria-pressed={c.wseBoss} title="Weapon, secondary and emblem: count Boss Damage % lines too (ATT % only otherwise)" onClick={() => toggle({ wseBoss: !c.wseBoss })}>
-                        Boss % counts
-                      </button>
-                    </>
+                    <button type="button" className="q-toggle" aria-pressed={c.dawn} onClick={() => toggle({ dawn: !c.dawn })}>
+                      Dawn
+                    </button>
                   ) : (
                     <button type="button" className="q-toggle" aria-pressed={c.arcane} onClick={() => toggle({ arcane: !c.arcane })}>
                       Arcane
@@ -426,7 +499,7 @@ export function QuanahGearPage() {
                   )}
                 </div>
               </div>
-              <ItemTable board={b} section={s} />
+              <ItemTable section={s} needs={needs} />
             </section>
           ))}
         </>

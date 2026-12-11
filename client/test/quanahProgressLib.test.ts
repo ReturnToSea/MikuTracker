@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { formatHours, readyHours } from "../src/lib/hexa";
-import { doneShare, hoursText, leftText, pctText, stretches } from "../src/lib/quanahProgress";
-import { minutesText, parseMinutes, readBox } from "../src/lib/quanahSettings";
+import { hoursAt, readyFrags } from "../src/lib/hexa";
+import { daysLeft, doneShare, finish, hoursText, paceText, pctText, percentileText, stretches, timeText } from "../src/lib/quanahProgress";
+import { expText, minutesText, parseExp, parseMinutes, readBox, scoresText } from "../src/lib/quanahSettings";
 
 // The Quanah pages' display logic (v6.1.0).
 
@@ -12,8 +12,8 @@ describe("hoursText", () => {
   it("never for what can't be reached (v6.1.1)", () => {
     expect(hoursText("never")).toBe("never");
   });
-  it("what's left of the whole, as one phrase: just never when it can't be reached", () => {
-    expect([leftText(12, 14), leftText(null, 14), leftText(null, null), leftText("never", "never"), leftText("never", null), leftText(0, "never")]).toEqual(["12 h left of 14 h", "— left of 14 h", "— left of —", "never", "never", "0 h left"]);
+  it("timeText: minutes under an hour (v6.2.0), at least one when there's something to do", () => {
+    expect([0.2, 0.001, 0.996, 1.25, 0, null, "never" as const].map(timeText)).toEqual(["12 min", "1 min", "1.0 h", "1.3 h", "0 h", "—", "never"]);
   });
 });
 
@@ -73,11 +73,54 @@ describe("what's typed in a Settings box (v6.1.1)", () => {
   });
 });
 
-describe("the Quanah HEXA tab's hours", () => {
-  it("readyHours: —, now, in ~ hours", () => {
-    expect([null, 0, -1, 2.34, 9.97, 12.6].map(readyHours)).toEqual(["—", "now", "now", "in ~2.3 h", "in ~10 h", "in ~13 h"]);
+describe("the Quanah HEXA tab's fragments (v6.2.0)", () => {
+  it("readyFrags: the fragments a step still needs; now when there are enough", () => {
+    expect([null, 0, -1, 234.2, 1200].map(readyFrags)).toEqual(["—", "now", "now", "235", "1,200"]);
   });
-  it("formatHours: never with nothing coming in, now, ≈ hours of farming", () => {
-    expect([null, 0, 3.21, 9.97, 1500.4].map(formatHours)).toEqual(["never: nothing coming in", "now", "≈ 3.2 h of farming", "≈ 10 h of farming", "≈ 1,500 h of farming"]);
+  it("hoursAt: what's left at an hour's fragments", () => {
+    expect([hoursAt(4500, 500), hoursAt(50_000, 900), hoursAt(0, null), hoursAt(10, null), hoursAt(null, 5), hoursAt(10, 0)]).toEqual(["9.0 h", "56 h", "0 h", "—", "—", "never"]);
+  });
+});
+
+describe("the Mapae's target (v6.2.0)", () => {
+  it("the average, or the percentile with its ending", () => {
+    expect((["average", 70, 75, 91, 92, 93, 94, 99, 99.5, 99.9] as const).map(percentileText)).toEqual(["average", "70th percentile", "75th percentile", "91st percentile", "92nd percentile", "93rd percentile", "94th percentile", "99th percentile", "99.5th percentile", "99.9th percentile"]);
+  });
+});
+
+describe("the time left in the event (v6.2.0)", () => {
+  const ENDS = "2027-03-09T23:59:00Z";
+  const at = (iso: string) => new Date(iso);
+  it("the days left, a part of one counting as one; 0 once it's over", () => {
+    expect([daysLeft(ENDS, at("2027-03-07T23:59:00Z")), daysLeft(ENDS, at("2027-03-09T12:00:00Z")), daysLeft(ENDS, at("2027-03-10T00:00:00Z"))]).toEqual([2, 1, 0]);
+  });
+  it("the hours a day it takes: 30 h in 10 days is 3", () => {
+    const now = at("2027-02-27T23:59:00Z");
+    expect([paceText(30, ENDS, now), paceText(null, ENDS, now), paceText("never", ENDS, now), paceText(30, ENDS, at("2027-04-01T00:00:00Z"))]).toEqual(["3.0 h a day", "—", "never", "—"]);
+  });
+  it("the day it's done at your own hours, and whether that's after the event", () => {
+    const now = at("2027-03-01T12:00:00Z");
+    expect(finish(10, 5, ENDS, now)).toEqual({ text: "Mar 3", late: false });
+    expect(finish(100, 5, ENDS, now)).toEqual({ text: "Mar 21", late: true });
+    expect(finish(5000, 5, ENDS, now)!.text).toMatch(/2029$/); // another year: said
+    expect(finish(0, 0, ENDS, now)).toEqual({ text: "Mar 1", late: false });
+    expect([finish(10, 0, ENDS, now), finish(null, 5, ENDS, now), finish("never", 5, ENDS, now), finish(1e15, 0.001, ENDS, now)]).toEqual([null, null, null, null]);
+  });
+});
+
+describe("a flame goal's scores (v6.2.0)", () => {
+  it("by item level; just the score with one level", () => {
+    expect([scoresText([{ level: 160, score: 171.4 }, { level: 200, score: 187 }]), scoresText([{ level: 200, score: 770.2 }]), scoresText([])]).toEqual(["Lv. 160: 171 · Lv. 200: 187", "770", ""]);
+  });
+});
+
+describe("EXP an hour, typed short or in full (v6.2.0)", () => {
+  it("2T, 500B, 3.6 t, the full number (commas gone by then); anything else isn't one", () => {
+    expect(["2T", "500B", "3.6 t", "2000000000000", "2000000", ".5T", "2TT", "T", "lots"].map(parseExp)).toEqual([2e12, 5e11, 3.6e12, 2e12, 2e6, 5e11, NaN, NaN, NaN]);
+    expect(readBox("2,000,000,000,000", { max: 1e15 }, parseExp)).toBe(2e12);
+  });
+  it("shown short when that's exact (so two million can't be taken for two trillion), else in full; read back the same", () => {
+    expect([2e12, 3.65e12, 5e11, 2e6, 0, 1_234_567_890_123].map(expText)).toEqual(["2T", "3.65T", "500B", "2M", "0", "1,234,567,890,123"]);
+    for (const n of [2e12, 3.65e12, 5e11, 999, 1_234_567_890_123]) expect(parseExp(expText(n).replace(/,/g, ""))).toBe(n);
   });
 });

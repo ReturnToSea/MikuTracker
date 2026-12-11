@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { QUANAH_BOSSES, type QuanahBoss, type QuanahBuild } from "@miku/shared";
+import { QUANAH_BOSSES, type QuanahBoss } from "@miku/shared";
 import { PITCHED_ITEMS } from "./pitched";
 
 // Event World: Quanah (GMS, 2026-11-11 to 2027-03-09 23:59 UTC; v6.0.0). Sources: Nexon's event page
@@ -43,11 +43,13 @@ export const HOLOGRAM_SKILLS = [
 ] as const;
 export type HologramSkill = (typeof HOLOGRAM_SKILLS)[number];
 
-// The three builds, 18 lines each (Shapaz and Dormi's guide, pt 1): each line and how many of it.
+// The three builds, 18 lines each (Shapaz and Dormi's guide, pt 1): each line and how many of it. (Since v6.2.0 only
+// for what was typed before: 18 / 18 is one typed number, and the lines saved on the gear give its start.)
 //   NA: 3 Registry / White Hole / Dim Leap / ATT + 1 of each class hologram / Crit DMG (better early)
 //   CN: 3 Registry / White Hole / Dim Leap / ATT / Crit DMG + 1 Warrior / Archer / Thief hologram
 //   EU: 3 Registry / White Hole / Dim Leap / ATT / Crit DMG / DMG (better late; Shapaz's pick)
 const core = { Registry: 3, "White Hole": 3, "Dimensional Leap": 3, "Attack Power & Magic ATT Enhancement": 3 } as const;
+export type QuanahBuild = "NA" | "CN" | "EU";
 export const BUILDS: Record<QuanahBuild, Partial<Record<HologramSkill, number>>> = {
   NA: { ...core, "Warrior Attack Skill": 1, "Magician Attack Skill": 1, "Bowman Attack Skill": 1, "Thief Attack Skill": 1, "Pirate Attack Skill": 1, "Critical Damage Enhancement": 1 },
   CN: { ...core, "Critical Damage Enhancement": 3, "Warrior Attack Skill": 1, "Bowman Attack Skill": 1, "Thief Attack Skill": 1 },
@@ -79,30 +81,34 @@ export interface QuanahBossFigure {
   ticket: "Gold" | "Silver";
   pitched: string | null;
   drop: string; // as shown
+  own: "pitched" | "dawn" | "eternal"; // what that is: Settings' "runs per drop" is its rate (another kind it drops has its own box)
+  dawn: string | null; // the Dawn piece it drops too (v6.2.0: gameFigures/bossDrops.ts, the owner for the ring)
+  eternal: string | null; // the Eternal box it drops
 }
 const pitchedName = (id: string) => PITCHED_ITEMS.find((i) => i.id === id)!.name;
-const pitchedBoss = (name: string, ticket: "Gold" | "Silver", id: string): QuanahBossFigure => ({ name, ticket, pitched: id, drop: pitchedName(id) });
+const pitchedBoss = (name: string, ticket: "Gold" | "Silver", id: string, dawn: string | null = null): QuanahBossFigure => ({ name, ticket, pitched: id, drop: pitchedName(id), own: "pitched", dawn, eternal: null });
 export const QUANAH_BOSS_FIGURES: Record<QuanahBoss, QuanahBossFigure> = {
-  normalStar: { name: "Normal Malefic Star", ticket: "Gold", pitched: null, drop: "a Pitched box" },
+  normalStar: { name: "Normal Malefic Star", ticket: "Gold", pitched: null, drop: "a Pitched box", own: "pitched", dawn: null, eternal: "Eternal box" },
   hardLotus: pitchedBoss("Hard Lotus", "Silver", "berserked"),
   hardDamien: pitchedBoss("Hard Damien", "Silver", "magic_eyepatch"),
-  hardLucid: pitchedBoss("Hard Lucid", "Silver", "dreamy_belt"),
-  hardWill: pitchedBoss("Hard Will", "Silver", "cursed_spellbook"),
-  chaosGloom: pitchedBoss("Chaos Gloom", "Silver", "endless_terror"),
-  hardVerus: pitchedBoss("Hard Verus Hilla", "Silver", "source_of_suffering"),
-  hardDarknell: pitchedBoss("Hard Darknell", "Silver", "commanding_force_earring"),
-  extremeKalos: { name: "Extreme Kalos", ticket: "Gold", pitched: null, drop: "an Eternal box" },
+  chaosSlime: { name: "Chaos Guardian Angel Slime", ticket: "Silver", pitched: null, drop: "Dawn Guardian Angel Ring", own: "dawn", dawn: "Dawn Guardian Angel Ring", eternal: null },
+  hardLucid: pitchedBoss("Hard Lucid", "Silver", "dreamy_belt", "Twilight Mark"),
+  hardWill: pitchedBoss("Hard Will", "Silver", "cursed_spellbook", "Twilight Mark"),
+  chaosGloom: pitchedBoss("Chaos Gloom", "Silver", "endless_terror", "Estella Earrings"),
+  hardVerus: pitchedBoss("Hard Verus Hilla", "Silver", "source_of_suffering", "Daybreak Pendant"),
+  hardDarknell: pitchedBoss("Hard Darknell", "Silver", "commanding_force_earring", "Estella Earrings"),
+  extremeKalos: { name: "Extreme Kalos", ticket: "Gold", pitched: null, drop: "an Eternal box (gloves, cape, shoes)", own: "eternal", dawn: null, eternal: "Eternal box (gloves, cape, shoes)" },
   extremeLotus: pitchedBoss("Extreme Lotus", "Gold", "total_control"),
   extremeBlackMage: pitchedBoss("Extreme Black Mage", "Gold", "genesis_badge"),
-  chosenSeren: pitchedBoss("Chosen Seren", "Gold", "mitras_rage"),
+  chosenSeren: pitchedBoss("Chosen Seren", "Gold", "mitras_rage", "Daybreak Pendant"),
 };
 // As the Settings page lists them (GET /api/quanah/bosses).
-export type QuanahBossView = { key: QuanahBoss } & Pick<QuanahBossFigure, "name" | "ticket" | "drop">;
-export const quanahBosses = (): QuanahBossView[] => QUANAH_BOSSES.map((key) => ({ key, name: QUANAH_BOSS_FIGURES[key].name, ticket: QUANAH_BOSS_FIGURES[key].ticket, drop: QUANAH_BOSS_FIGURES[key].drop }));
+export type QuanahBossView = { key: QuanahBoss } & Pick<QuanahBossFigure, "name" | "ticket" | "drop" | "own" | "pitched" | "dawn" | "eternal">;
+export const quanahBosses = (): QuanahBossView[] => QUANAH_BOSSES.map((key) => ({ key, ...QUANAH_BOSS_FIGURES[key] }));
 // A Pitched item's key on the Quanah Gear tab.
 export const pitchedKey = (id: string) => `pitched-${id}`;
 // Normal Malefic Star's box: its 7 items (Gear tab keys), each with its own boss.
-export const BOX_ITEMS: readonly [key: string, boss: QuanahBoss][] = QUANAH_BOSSES.filter((b) => QUANAH_BOSS_FIGURES[b].ticket === "Silver").map((b) => [pitchedKey(QUANAH_BOSS_FIGURES[b].pitched!), b]);
+export const BOX_ITEMS: readonly [key: string, boss: QuanahBoss][] = QUANAH_BOSSES.filter((b) => QUANAH_BOSS_FIGURES[b].ticket === "Silver" && QUANAH_BOSS_FIGURES[b].pitched !== null).map((b) => [pitchedKey(QUANAH_BOSS_FIGURES[b].pitched!), b]);
 
 // Each class's own emblem, its top one (scripts/emblem-data.mjs, from the wiki's Emblem/Classes pages).
 export interface ClassEmblem {

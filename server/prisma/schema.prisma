@@ -358,9 +358,9 @@ model PitchedDrop {
 }
 
 // v6.0.0: an owner's Event World Quanah character (event mode), typed by hand: never in Nexon's
-// rankings, never on the normal pages. One per owner. `build`: "NA" | "CN" | "EU" (its 18 skill lines);
-// `arcane` / `dawn`: the Gear tab's two buttons; `wseBoss`: whether Boss Damage % lines count on the
-// weapon, secondary and emblem (ATT % only otherwise).
+// rankings, never on the normal pages. One per owner. `arcane` / `dawn`: the Gear tab's two buttons. Until v6.2.0:
+// `build` ("NA" | "CN" | "EU", its 18 skill lines: what was typed then gives 18 / 18's starting number; "" for one made
+// since) and `wseBoss` (not read any more: Boss Damage % lines always count on the weapon and secondary).
 model QuanahCharacter {
   ownerId   String   @id
   name      String
@@ -390,6 +390,19 @@ model QuanahItem {
 model QuanahSettings {
   ownerId String @id
   data    String
+}
+
+// v6.2.0: the Quanah Rates page's logs: a session at a place (@miku/shared's QuanahPlace), how long it took, whether it
+// counts and what it gave (`got`: JSON). The owner's, as the Settings: kept when the Quanah character is deleted.
+model QuanahLog {
+  id      Int     @id @default(autoincrement())
+  ownerId String
+  place   String
+  minutes Int
+  counted Boolean @default(true)
+  got     String
+
+  @@index([ownerId])
 }
 
 // v6.1.0: what's typed on the Quanah Progress page (tickets on hand, orbs, 18/18's hours, the Dimensional

@@ -99,6 +99,7 @@ export const EVENT_TABS: Tab[] = [
       { path: "/event/quanah/progress", label: "Progress" },
       { path: "/event/quanah/gear", label: "Gear" },
       { path: "/event/quanah/hexa", label: "HEXA" },
+      { path: "/event/quanah/rates", label: "Rates" },
       { path: "/event/quanah/settings", label: "Settings" },
     ],
   },
