@@ -22,7 +22,10 @@ const BOARD: QuanahBoard = {
 const HAT_OPTIONS = {
   starMax: 30,
   flames: [{ stat: "LUK", values: [null, null, 27, 36, 45, 54, 63] }],
-  potential: { legendary: [[{ line: "LUK +13%", chance: 1 }], [{ line: "LUK +10%", chance: 1 }, { line: "LUK +13%", chance: 1 }], [{ line: "LUK +10%", chance: 1 }]], unique: [[{ line: "LUK +10%", chance: 1 }], [], []] },
+  // (line 2 can also roll Max MP %, which the picker doesn't offer)
+  potential: { legendary: [[{ line: "LUK +13%", chance: 1 }], [{ line: "LUK +10%", chance: 1 }, { line: "LUK +13%", chance: 1 }, { line: "Max MP +12%", chance: 1 }], [{ line: "LUK +10%", chance: 1 }]], unique: [[{ line: "LUK +10%", chance: 1 }], [], []] },
+  // the picker's (v6.2.2): its own lines and order
+  picks: { legendary: [["LUK +13%", "Skill Cooldown -2 sec"], ["LUK +13%", "LUK +10%"], ["LUK +10%"]], unique: [["LUK +10%"], [], []] },
 };
 const mark = qItem({ key: "dawn-1012757", name: "Twilight Mark", letter: null, level: 140, starMax: 22, rule: "stat", spares: true, saved: { have: false, stars: 0, flames: {}, potential: null, copies: 2 } });
 const ETERNAL = qItem({ key: "eternal-gloves", name: "Eternal Gloves", level: 250, starMax: 22, modes: [3, 3, 3, 3, 3, 3, 3] });
@@ -104,6 +107,30 @@ describe("the Quanah Gear tab", () => {
       expect(server.sent("PUT", "/quanah/items/libae-hat")).toEqual([{ have: true, stars: 23, flames: { LUK: 7 }, potential: { rank: "legendary", lines: ["LUK +13%", "LUK +10%", null] } }]),
     );
   });
+  it("the potential picker (v6.2.2): None, Unique and Legendary only; each line the server's short list in its order", async () => {
+    fakeServer(routes(BOARD));
+    renderWithApp(<App />, "/event/quanah/gear");
+    await userEvent.click(await screen.findByRole("button", { name: "Libae's Supercharged Hat" }));
+    const options = (label: string) => [...(screen.getByLabelText(label) as HTMLSelectElement).options].map((o) => o.textContent);
+    await screen.findByLabelText("Line 1");
+    expect(options("Rank")).toEqual(["None", "Unique", "Legendary"]);
+    expect(options("Line 1")).toEqual(["—", "LUK +13%", "Skill Cooldown -2 sec"]);
+    // Unique keeps only the lines it offers too
+    await userEvent.selectOptions(screen.getByLabelText("Rank"), "unique");
+    expect((screen.getByLabelText("Line 1") as HTMLSelectElement).value).toBe("");
+    expect(options("Line 1")).toEqual(["—", "LUK +10%"]);
+    // no item level box (the Mapae is Lv. 160 since v6.2.2)
+    expect(screen.queryByLabelText("Item level")).toBeNull();
+  });
+  it("a saved line the item can roll but the picker doesn't offer shows as —", async () => {
+    const odd = qItem({ saved: { have: true, stars: 0, flames: {}, potential: { rank: "legendary", lines: ["LUK +13%", "Max MP +12%", null] } } });
+    fakeServer(routes({ ...BOARD, sections: [{ ...BOARD.sections[0]!, groups: [{ key: "libae", title: "Libae", items: [odd] }] }] }));
+    renderWithApp(<App />, "/event/quanah/gear");
+    await userEvent.click(await screen.findByRole("button", { name: "Libae's Supercharged Hat" }));
+    await screen.findByLabelText("Line 2");
+    expect((screen.getByLabelText("Line 2") as HTMLSelectElement).value).toBe("");
+    expect((screen.getByLabelText("Line 1") as HTMLSelectElement).value).toBe("LUK +13%");
+  });
   it("a ring: just its level", async () => {
     const server = fakeServer(routes(BOARD));
     renderWithApp(<App />, "/event/quanah/gear");
@@ -146,7 +173,7 @@ describe("the Quanah Gear tab", () => {
     const secondary = (lines: number) => qItem({ key: "secondary", name: "Princess No's Charm", letter: null, level: 140, starMax: 0, rule: "wse", flameScore: null, flameBest: null, flames: false, saved: { have: true, stars: 0, flames: {}, potential: { rank: "legendary", lines: ["ATT +12%", "Boss Damage +40%", null] } }, lines: { lines, prime: 1 } });
     const withSecondary = (lines: number): QuanahBoard => ({ ...BOARD, sections: [{ ...BOARD.sections[0]!, groups: [{ key: "wse", title: "Secondary · Emblem", items: [secondary(lines)] }] }, BOARD.sections[1]!] });
     let boss = false;
-    const server = fakeServer({ ...routes(BOARD), "GET /quanah": () => withSecondary(boss ? 2 : 1), "PUT /quanah/character": () => void (boss = true), "GET /quanah/items/secondary/options": { starMax: 0, flames: [], potential: { legendary: [[{ line: "ATT +12%", chance: 1 }], [{ line: "Boss Damage +40%", chance: 1 }], [{ line: "ATT +9%", chance: 1 }]] } } });
+    const server = fakeServer({ ...routes(BOARD), "GET /quanah": () => withSecondary(boss ? 2 : 1), "PUT /quanah/character": () => void (boss = true), "GET /quanah/items/secondary/options": { starMax: 0, flames: [], potential: { legendary: [[{ line: "ATT +12%", chance: 1 }], [{ line: "Boss Damage +40%", chance: 1 }], [{ line: "ATT +9%", chance: 1 }]] }, picks: { legendary: [["ATT +12%"], ["Boss Damage +40%"], ["ATT +9%"]] } } });
     renderWithApp(<App />, "/event/quanah/gear");
     await userEvent.click(await screen.findByRole("button", { name: "Princess No's Charm" }));
     await userEvent.selectOptions(await screen.findByLabelText("Line 3", { exact: true }), "ATT +9%");

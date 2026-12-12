@@ -72,6 +72,7 @@ Personal website for tracking MapleStory (GMS) characters on Kronos and Hyperion
 - **Versioning:** `MAJOR.MINOR.PATCH` by importance (the owner's scheme, not strict semver): the first number for major changes, the second for features, the third for small fixes. The planned versions are listed in `PLAN.md`. **Before committing, say what the next version should be and get agreement.** Every version gets:
   - a `CHANGELOG.md` entry
   - the same `version` in all four `package.json` files (root, server, shared, client)
+  - the handbook Roadmap's "**Now: vX.Y.Z**" line and DESIGN.md's "The app (as of vX.Y.Z)", documentation-only versions too (`server/test/versions.test.ts` fails when any of these disagree)
   - an annotated git tag (`vX.Y.Z`)
 - **Branches:** one branch per version; fast-forward `main` when the version is done.
   - Claude may push **version branches** to run the GitHub checks. Name the branch explicitly, `git push origin refs/heads/vX.Y.Z`, because a tag shares the name.

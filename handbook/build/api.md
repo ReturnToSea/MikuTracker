@@ -97,7 +97,7 @@ None of these take a character id: there is one Quanah character per owner.
 | GET | `/quanah` | The Quanah character and its class's items by section, each as typed and counted. |
 | PUT | `/quanah/character` | Makes or changes the Quanah character. |
 | DELETE | `/quanah/character` | Deletes it, its gear, HEXA and Progress (Settings and logs stay). |
-| GET | `/quanah/items/:key/options?level=&att=` | An item's star limit, flame grid and potential lines. |
+| GET | `/quanah/items/:key/options?att=` | An item's star limit, flame grid and potential lines, and the picker's short lists (`picks`, v6.2.2). |
 | GET | `/quanah/items/:key/star-force?stars=&modes=` | Each star's ways from 15★ and what they take to 22★ on average. |
 | PUT | `/quanah/items/:key` | Saves one item as typed. |
 | GET | `/quanah/hexa` | The Quanah character's HEXA board. |

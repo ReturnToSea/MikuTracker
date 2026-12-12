@@ -404,21 +404,41 @@ describe("HEXA on the Progress page (v6.1.1)", () => {
     const row = (name: string) => b.sections.flatMap((s) => s.blocks.flatMap((x) => x.rows)).find((r) => r.name === name)!;
     return { janus: row("Sol Janus"), hecate: row("Sol Hecate"), rest: row("HEXA to the wanted levels"), s4: b.sections[3]!, b };
   };
-  it("Janus and Hecate by level to 20, whatever's wanted or owned: their hours the levels left at levelling Battlesim's 500 and 3-2 / 3-3's 100 an hour", async () => {
+  it("Janus and Hecate by level to 20, whatever's wanted: their hours the levels left at levelling Battlesim's 500 and 3-2 / 3-3's 100 an hour", async () => {
     await make();
-    const p = await at((h) => ((h.current.janus = 12), (h.desired.janus = 12), (h.current.hecate = 5), (h.desired.hecate = 5), (h.owned = 3000)));
-    expect(p.janus).toMatchObject({ have: "12 / 20", from: "hexa" });
-    expect(p.janus.hours).toBeCloseTo(cost("janus", 12, 20) / 500, 9);
-    expect(p.hecate.have).toBe("5 / 20");
-    expect(p.hecate.hours).toBeCloseTo(cost("hecate", 5, 20) / 100, 9);
+    const p = await at((h) => ((h.current.janus = 12), (h.desired.janus = 12), (h.current.hecate = 5), (h.desired.hecate = 5)));
+    const janus = cost("janus", 12, 20);
+    const hecate = cost("hecate", 5, 20);
+    expect(p.janus).toMatchObject({ have: `Lv. 12 / 20 · 0 / ${janus.toLocaleString("en-US")} frags`, from: "hexa" });
+    expect(p.janus.hours).toBeCloseTo(janus / 500, 9);
+    expect(p.hecate.have).toBe(`Lv. 5 / 20 · 0 / ${(janus + hecate).toLocaleString("en-US")} frags`);
+    expect(p.hecate.hours).toBeCloseTo(hecate / 100, 9);
   });
-  it("the rest: Hecate past 20 and the others, Janus's only with Count Sol Janus; fragments owned off it, not off its start", async () => {
+  it("fragments owned go to Sol Janus first, then Sol Hecate, then the rest (v6.2.2, the owner)", async () => {
+    await make();
+    const janus = cost("janus", 12, 20);
+    const hecate = cost("hecate", 5, 20);
+    const lv = (h: typeof HEXA_DEFAULTS) => ((h.current.janus = h.desired.janus = 12), (h.current.hecate = 5), (h.desired.hecate = 30));
+    // all of Janus's and 100 of Hecate's
+    const some = await at((h) => (lv(h), (h.owned = janus + 100)));
+    expect(some.janus.hours).toBe(0);
+    expect(some.hecate.hours).toBeCloseTo((hecate - 100) / 100, 9);
+    expect(some.rest.hours).toBeCloseTo(cost("hecate", 20, 30) / 900, 9);
+    // both, and 1,000 of the rest
+    const more = await at((h) => (lv(h), (h.owned = janus + hecate + 1000)));
+    expect(more.hecate.hours).toBe(0);
+    expect(more.rest.hours).toBeCloseTo((cost("hecate", 20, 30) - 1000) / 900, 9);
+  });
+  it("the rest: Hecate past 20 and the others, Janus's only with Count Sol Janus; fragments owned past Janus's and Hecate's off it, not off its start", async () => {
     await make();
     const both = (h: typeof HEXA_DEFAULTS) => ((h.desired.janus = 30), (h.desired.hecate = 30));
     const hecate = cost("hecate", 20, 30);
     expect((await at(both)).rest.hours).toBeCloseTo(hecate / 900, 9);
     expect((await at((h) => (both(h), (h.janus = true)))).rest.hours).toBeCloseTo((hecate + cost("janus", 20, 30)) / 900, 9);
-    expect((await at((h) => (both(h), (h.owned = 1000)))).rest.hours).toBeCloseTo((hecate - 1000) / 900, 9);
+    // (Janus's and Hecate's levels to 20 take the first owned)
+    const first = cost("janus", 0, 20) + cost("hecate", 0, 20);
+    expect((await at((h) => (both(h), (h.owned = 1000)))).rest.hours).toBeCloseTo(hecate / 900, 9);
+    expect((await at((h) => (both(h), (h.owned = first + 1000)))).rest.hours).toBeCloseTo((hecate - 1000) / 900, 9);
     expect((await at((h) => (both(h), (h.owned = 1e6)))).rest.hours).toBe(0);
     // Hecate only wanted at 10: nothing past section 3's part of it
     expect((await at((h) => (h.desired.hecate = 10))).rest.hours).toBe(0);
@@ -428,7 +448,7 @@ describe("HEXA on the Progress page (v6.1.1)", () => {
   it("the start counts every level from nothing, so owning fragments never makes the whole smaller than what's left", async () => {
     await make();
     const none = await at((h) => (h.desired.hecate = 30));
-    const owned = await at((h) => ((h.desired.hecate = 30), (h.owned = 5000)));
+    const owned = await at((h) => ((h.desired.hecate = 30), (h.owned = 10_000)));
     expect(none.s4.total).not.toBeNull();
     expect(owned.s4.total).toBe(none.s4.total);
     expect(Number(owned.s4.left)).toBeLessThan(Number(none.s4.left));
@@ -443,7 +463,7 @@ describe("a section's whole is never less than what's left (v6.1.1, the review)"
     Object.assign(s.rates.a33, { exp: 1e15, grindstones: 10 });
     Object.assign(s.rates.levelSim, { exp: 1e15, crystals: 1e6 });
     await ok(api().put("/api/quanah/settings").send(s));
-    await ok(api().put("/api/quanah/items/mapae").send({ have: true, stars: 22, flames: {}, potential: { rank: "unique", lines: ["LUK +9%", "LUK +9%", "LUK +9%"] } }));
+    await ok(api().put("/api/quanah/items/mapae").send({ have: true, stars: 22, flames: {}, potential: { rank: "unique", lines: ["LUK +10%", "LUK +10%", "LUK +10%"] } }));
     const b = await progress();
     for (const sec of b.sections) expect([sec.key, Number(sec.left) <= Number(sec.total)]).toEqual([sec.key, true]);
     expect(b.overall.total).toBeCloseTo(b.sections.reduce((a, x) => a + Number(x.total), 0), 6);
@@ -488,6 +508,34 @@ describe("a roll's chances (v6.1.1)", () => {
   it("a secondary's double prime by how many of its lines can be Boss: 1 in 39,571, 4,909, 1,689 and 1,200 (v6.2.0)", () => {
     const def = allQuanahItems("Night Lord").find((d) => d.key === "secondary")!;
     expect([0, 1, 2, 3].map((n) => Math.round(1 / rollChances(def, "Night Lord", n)!.double))).toEqual([39571, 4909, 1689, 1200]);
+  });
+  it("the gloves (v6.2.2): a Crit Damage line, one among 2 that count, 2 of them (their double prime), against every outcome of a roll", () => {
+    const def = allQuanahItems("Night Lord").find((d) => d.key === "libae-gloves")!;
+    // (the tables' chances are rounded: what a line's are short of 100% is nothing, as the app counts it)
+    const leg = potentialOptions(def.potential!, def.level).legendary!.map((l) => {
+      const sum = l.reduce((x, o) => x + o.chance, 0);
+      return sum < 100 ? [...l, { line: "", chance: 100 - sum }] : l;
+    });
+    const crit = (l: string) => l === "Critical Damage +8%";
+    const counts = (l: string) => crit(l) || /^(LUK \+(13|10)%|All Stats \+10%)$/.test(l); // (Lv. 160: 13% or 10% LUK; all stats at its Legendary 10% only)
+    let one = 0;
+    let withLine = 0;
+    let two = 0;
+    for (const a of leg[0]!) for (const b of leg[1]!) for (const c of leg[2]!) {
+      const p = (a.chance * b.chance * c.chance) / 1e6;
+      const roll = [a.line, b.line, c.line];
+      const n = roll.filter(crit).length;
+      if (n >= 1) one += p;
+      if (n >= 1 && roll.filter(counts).length >= 2) withLine += p;
+      if (n >= 2) two += p;
+    }
+    const r = rollChances(def, "Night Lord")!;
+    expect(r.crit).toBeCloseTo(one, 12);
+    expect(r.crit2).toBeCloseTo(withLine, 12);
+    expect(r.double).toBeCloseTo(two, 12);
+    expect(two).toBeGreaterThan(0);
+    // anything else has no Crit Damage chances
+    expect(rollChances(allQuanahItems("Night Lord").find((d) => d.key === "libae-hat")!, "Night Lord")).toMatchObject({ crit: 0, crit2: 0 });
   });
 });
 

@@ -2,7 +2,7 @@
 
 What's planned for MikuTracker, in order. Every version is discussed in detail and mocked up before it's built, so the plans below can still change, and none of them has a date. What's already done is in the [Changelog](changelog.md).
 
-**Now: v6.2.0**: Quanah's Rates tab, every section's goals, how each item is starred, and the time upgrading.
+**Now: v6.2.2**: Quanah's short potential picker, the gloves' Crit Damage, the Mapae at Lv. 160, on hand / needed on Progress, and Normal Malefic Star first for the Pitched items.
 
 ---
 
@@ -36,7 +36,7 @@ Flames, potential and Star Force as calculators of their own, not tied to a save
 
 ## v11: Smaller extras
 
-Lower-priority additions, one small version each: potential **targets picked by lines** ("33% ATT or better", and which line combinations reach a score); potential extras (event and boss cubes, Kanna's HP, Zero's second weapon); **star transfer** on the Star Force page; more totems and rental gear in the gear list; and **avatar history**, every look a character has had, with the date it first appeared.
+Lower-priority additions, one small version each: potential **targets picked by lines** ("33% ATT or better", and which line combinations reach a score); potential extras (event and boss cubes, Kanna's HP, Zero's second weapon); **star transfer** on the Star Force page; more totems and rental gear in the gear list; **avatar history**, every look a character has had, with the date it first appeared; and **themed dropdowns**, every dropdown in the app drawn in the theme's look instead of the browser's own.
 
 ## v12: Moving to a server
 

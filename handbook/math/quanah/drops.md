@@ -21,7 +21,18 @@ Seven Pitched items come two ways:
 - **Normal Malefic Star's box** gives one of the 7 at random (about 100 runs a box, 1 Gold a run). A box can repeat an item you already have.
 - **Each item's own boss** (Hard Lotus, Hard Damien, Hard Lucid, Hard Will, Chaos Gloom, Hard Verus Hilla, Hard Darknell) drops it in about 200 runs, 2 Silver a run.
 
-With many items missing, the box is good: almost every box is new. With few left, most boxes repeat, and an own boss wins. The plan works out the best way **exactly**, for every set $S$ of items still missing (all $2^7 = 128$ sets), starting from the smallest. Here $c_{\text{star}}$ is the run cost above of a Normal Malefic Star run, and $c_i$ that of item $i$'s own boss. The 100 and 200 runs are starting Settings. The expected hours $E(S)$ to get them all are the cheaper of:
+**Normal Malefic Star first, while the Mapae's double prime isn't done.** Every Star run also gives Mapae Fragments the double prime needs anyway, so Star runs are never wasted. An own-boss run is only for its item, and a box may give that item anyway (a repeat is only for 23★ after the event, not tracked). So an item goes to its own boss only when **both**:
+
+1. **its boss is faster than Star for that one item**: its runs per drop × its time a run, against about 7 boxes of Star runs (a box gives a particular item 1 time in 7). Run time only; the tickets are the second check. With the starting Settings, Hard Verus Hilla takes about 2.5 h for its item, Hard Will about 22 h, Star about 35 h, so both are faster;
+2. **the Silver on hand covers the average runs of every item still missing whose boss passes (1)**: only what's on hand (none the section will farm counts, as everywhere on Progress), less what its other Silver runs take first (Dawn pieces, spares). Silver a set of items $S$ takes:
+
+$$
+\text{Silver}(S) = \sum_{i \in S,\ \text{faster}} \text{runs}_i \times \text{tickets}_i
+$$
+
+Until then, Star. The plan works this out **exactly** over every set $S$ of items still missing (all $2^7 = 128$ sets): at a set, the own bosses take their items when (1) and (2) hold, the box otherwise, with $7/|S|$ boxes until a new item, any missing one alike. A boss your Silver on hand already covers gets its own line. The ones that take over only once the box has given enough items are on Star's line, "Normal Malefic Star · … · ~350 runs, then own bosses ~200 runs" (which items are left is luck, so they can't be named yet).
+
+**Once the Mapae's double prime is done,** Star runs feed nothing, and each step goes the faster way. Here $c_{\text{star}}$ is the run cost above of a Normal Malefic Star run, and $c_i$ that of item $i$'s own boss. The 100 and 200 runs are starting Settings. The expected hours $E(S)$ to get them all are the cheaper of:
 
 $$
 E_{\text{box}}(S) = \frac{7}{|S|} \times 100 \times c_{\text{star}} + \frac{1}{|S|} \sum_{i \in S} E(S \setminus i)
@@ -31,7 +42,7 @@ $$
 E_{\text{own}}(S) = \min_{i \in S} \Big( 200 \times c_i + E(S \setminus i) \Big)
 $$
 
-The first is "boxes until a new one ($7/|S|$ on average), which is any of the missing ones alike". The second is "farm item $i$ from its own boss, then go on". The plan follows the best choice at each step. An own boss is named on the page only while it's the better way now; one for later shows as "Their own bosses, later".
+The first is "boxes until a new one ($7/|S|$ on average), which is any of the missing ones alike". The second is "farm item $i$ from its own boss, then go on".
 
 The other three Pitched items have one boss each, all Gold: **Extreme Lotus** (Total Control, about 100 runs, 1 Gold), **Extreme Black Mage** (the Genesis Badge, about 50 runs, 2 Gold) and **Chosen Seren** (Mitra's Rage, about 100 runs, 1 Gold).
 

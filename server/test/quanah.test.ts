@@ -36,7 +36,9 @@ describe("GET /api/quanah", () => {
     // how each is starred to start, and whose spares are typed on it
     expect([item(b, "pitched-berserked"), item(b, "pitched-genesis_badge"), item(b, "eternal-gloves"), item(b, "arcane-weapon")].map((i) => [i.modes[0], i.spares])).toEqual([[3, true], [3, false], [3, false], [0, true]]);
     expect(item(b, "secondary").bossBox).toBe(true);
-    expect(item(b, "mapae")).toMatchObject({ level: 140, levelBox: true, levelConfirmed: false, flames: false, flameScore: null });
+    expect(item(b, "mapae")).toMatchObject({ level: 160, flames: false, flameScore: null });
+    expect(item(b, "mapae")).not.toHaveProperty("levelBox");
+    expect(item(b, "libae-gloves").rule).toBe("gloves");
   });
   it("the Dawn and Arcane buttons change the lists", async () => {
     await make({ ...NL, dawn: true, arcane: true });
@@ -138,7 +140,8 @@ describe("PUT /api/quanah/items/:key", () => {
       ["eternal-hat", { copies: 1 }, "This item's spares aren't counted"], // (its boxes are, on Progress)
       ["emblem", { bossMax: 1 }, "Only a secondary's double prime can have Boss Damage % lines"],
       ["libae-hat", { ring: 4 }, "Only the rings have a level here"],
-      ["libae-hat", { level: 150 }, "Only the Inspector's Mapae's level can be typed"],
+      ["libae-hat", { level: 150 }, "An item's level can't be typed"],
+      ["mapae", { level: 160 }, "An item's level can't be typed"], // (Lv. 160 since v6.2.2: no box)
       ["libae-hat", { att: 200 }, "Only Libae's weapon's attack can be typed"],
     ];
     for (const [key, change, error] of cases) {
@@ -174,30 +177,46 @@ describe("PUT /api/quanah/items/:key", () => {
     await ok(save("libae-hat", { ...BLANK, stars: 21 }));
     expect(item(await board(), "libae-hat").saved).toMatchObject({ stars: 21, ...old });
   });
-  it("the Mapae's level: its lines are a Lv. 140 accessory's until it's changed, then the new level's", async () => {
+  it("the Mapae is Lv. 160 (v6.2.2, checked in game): its lines a Lv. 160 accessory's, whatever level was typed before", async () => {
     await make();
-    await ok(save("mapae", { ...BLANK, stars: 12, potential: { rank: "legendary", lines: ["LUK +12%", "LUK +9%", null] } }));
-    expect(item(await board(), "mapae").lines).toEqual({ lines: 2, prime: 1 });
-    // at Lv. 160 a Legendary main stat line is 13% (GMS's +1% from Lv. 151): the saved 12% reads as 13%
-    // (a 12% line isn't Lv. 160's, so saving one is refused there)
-    expect((await save("mapae", { ...BLANK, stars: 12, level: 160, potential: { rank: "legendary", lines: ["LUK +12%", null, null] } })).status).toBe(400);
-    await ok(save("mapae", { ...BLANK, stars: 12, level: 160, potential: { rank: "legendary", lines: ["LUK +13%", null, null] } }));
-    expect(item(await board(), "mapae")).toMatchObject({ level: 160, lines: { lines: 1, prime: 1 } });
+    await db().quanahItem.create({ data: { ownerId: SOLE_OWNER, item: "mapae", data: JSON.stringify({ ...BLANK, level: 140, potential: { rank: "legendary", lines: ["LUK +13%", "LUK +10%", null] } }) } });
+    expect(item(await board(), "mapae")).toMatchObject({ level: 160, lines: { lines: 2, prime: 1 } });
+    // Lv. 140's 12% isn't Lv. 160's
+    expect((await save("mapae", { ...BLANK, potential: { rank: "legendary", lines: ["LUK +12%", null, null] } })).status).toBe(400);
   });
   it("double prime (v6.1.1): the Mapae's three lines right, two of them prime, once it's obtained", async () => {
     await make();
     const at = async (have: boolean, third: string) => {
-      await ok(save("mapae", { ...BLANK, have, potential: { rank: "legendary", lines: ["LUK +12%", "LUK +12%", third] } }));
+      await ok(save("mapae", { ...BLANK, have, potential: { rank: "legendary", lines: ["LUK +13%", "LUK +13%", third] } }));
       return item(await board(), "mapae").doublePrime;
     };
-    expect(await at(true, "LUK +9%")).toBe(true);
-    expect(await at(true, "All Stats +9%")).toBe(false);
-    expect(await at(false, "LUK +9%")).toBe(false);
+    expect(await at(true, "LUK +10%")).toBe(true);
+    expect(await at(true, "All Stats +10%")).toBe(false);
+    expect(await at(false, "LUK +10%")).toBe(false);
   });
-  it("a saved line the item's level no longer rolls reads as the nearest it can (here: Lv. 140's 12% at Lv. 160 is 13%)", async () => {
+  it("a saved line the item no longer rolls reads as the nearest it can (here: Lv. 140's 12% at Lv. 160 is 13%)", async () => {
     await make();
-    await db().quanahItem.create({ data: { ownerId: SOLE_OWNER, item: "mapae", data: JSON.stringify({ ...BLANK, level: 160, potential: { rank: "legendary", lines: ["LUK +12%", null, null] } }) } });
+    await db().quanahItem.create({ data: { ownerId: SOLE_OWNER, item: "mapae", data: JSON.stringify({ ...BLANK, potential: { rank: "legendary", lines: ["LUK +12%", null, null] } }) } });
     expect(item(await board(), "mapae").saved.potential!.lines[0]).toBe("LUK +13%");
+  });
+  it("only the picker's lines and ranks are read (v6.2.2): a line it doesn't offer is empty, an Epic or Rare potential none; saving any line the item rolls still works", async () => {
+    await make();
+    // a hat's Max MP line (not offered to a Night Lord) and a LUK line
+    await ok(save("libae-hat", { ...BLANK, have: true, potential: { rank: "legendary", lines: ["Max MP +12%", "LUK +10%", null] } }));
+    expect(item(await board(), "libae-hat")).toMatchObject({ saved: { potential: { rank: "legendary", lines: [null, "LUK +10%", null] } }, lines: { lines: 1, prime: 0 } });
+    await ok(save("libae-hat", { ...BLANK, have: true, potential: { rank: "epic", lines: ["LUK +7%", null, null] } }));
+    expect(item(await board(), "libae-hat").saved.potential).toBeNull();
+  });
+  it("the gloves (v6.2.2): main stat % and all stats % count as lines, only Crit Damage is prime; their double prime is 2 Crit Damage lines", async () => {
+    await make();
+    const at = async (lines: (string | null)[]) => {
+      await ok(save("libae-gloves", { ...BLANK, have: true, potential: { rank: "legendary", lines } }));
+      const g = item(await board(), "libae-gloves");
+      return [g.lines, g.doublePrime];
+    };
+    expect(await at(["LUK +13%", "LUK +13%", "All Stats +10%"])).toEqual([{ lines: 3, prime: 0 }, false]);
+    expect(await at(["Critical Damage +8%", "LUK +10%", null])).toEqual([{ lines: 2, prime: 1 }, false]);
+    expect(await at(["Critical Damage +8%", "Critical Damage +8%", null])).toEqual([{ lines: 2, prime: 2 }, true]);
   });
   it("an item hidden by the Arcane button keeps what's typed, and can be saved (the Eternal gloves)", async () => {
     await make({ ...NL, arcane: true });
@@ -213,30 +232,57 @@ describe("PUT /api/quanah/items/:key", () => {
 });
 
 describe("GET /api/quanah/items/:key/options", () => {
-  it("an item's star limit, flame grid and potential lines; the Mapae's at a level being typed", async () => {
+  it("an item's star limit, flame grid and potential lines", async () => {
     await make();
     const hat = (await ok(api().get("/api/quanah/items/libae-hat/options"))).body;
     expect(hat.starMax).toBe(30);
     expect(hat.flames.find((r: { stat: string }) => r.stat === "LUK").values).toEqual([null, null, 27, 36, 45, 54, 63]);
     expect(hat.potential.legendary[0].map((o: { line: string }) => o.line)).toContain("LUK +13%");
-    const mapae = (await ok(api().get("/api/quanah/items/mapae/options?level=160"))).body;
+    const mapae = (await ok(api().get("/api/quanah/items/mapae/options"))).body;
     expect(mapae.potential.legendary[0].map((o: { line: string }) => o.line)).toContain("LUK +13%");
     // the Libae weapon's attack flames are a share of the attack being typed
     const w = (await ok(api().get("/api/quanah/items/libae-weapon/options?att=276"))).body;
     expect(w.flames.find((r: { stat: string }) => r.stat === "ATT").values[2]).toBeGreaterThan(0);
   });
-  it("without a level or attack given: the saved ones (the Mapae at its saved Lv. 160, the weapon's saved attack)", async () => {
+  it("without an attack given: the saved one", async () => {
     await make();
-    await ok(save("mapae", { ...BLANK, level: 160 }));
     await ok(save("libae-weapon", { ...BLANK, att: 276 }));
-    const mapae = (await ok(api().get("/api/quanah/items/mapae/options"))).body;
-    expect(mapae.potential.legendary[0].map((o: { line: string }) => o.line)).toContain("LUK +13%"); // Lv. 140: 12%
     const w = (await ok(api().get("/api/quanah/items/libae-weapon/options"))).body;
     expect(w.flames.find((r: { stat: string }) => r.stat === "ATT").values[2]).toBeGreaterThan(0); // attack 0: 0
   });
-  it("400 for a bad level; 404 for an unknown item", async () => {
+  it("the picker's lines (v6.2.2): Unique and Legendary only, each item's useful lines, each stat's together, the higher value first", async () => {
     await make();
-    expect((await api().get("/api/quanah/items/mapae/options?level=0")).status).toBe(400);
+    const picks = async (key: string) => (await ok(api().get(`/api/quanah/items/${key}/options`))).body.picks;
+    // a Night Lord (LUK): the gloves' line 1 and lines 2–3 at Legendary, line 2 at Unique (Unique and Epic values)
+    const gloves = await picks("libae-gloves");
+    expect(Object.keys(gloves)).toEqual(["unique", "legendary"]);
+    expect(gloves.legendary[0]).toEqual(["LUK +13%", "All Stats +10%", "Critical Damage +8%"]);
+    expect(gloves.legendary[1]).toEqual(["LUK +13%", "LUK +10%", "All Stats +10%", "All Stats +7%", "Critical Damage +8%"]);
+    expect(gloves.unique[1]).toEqual(["LUK +10%", "LUK +7%", "All Stats +7%", "All Stats +4%"]);
+    expect((await picks("libae-hat")).legendary[0]).toEqual(["LUK +13%", "All Stats +10%", "Skill Cooldown -2 sec", "Skill Cooldown -1 sec"]);
+    expect((await picks("libae-top")).legendary[0]).toEqual(["LUK +13%", "All Stats +10%"]);
+    expect((await picks("libae-weapon")).legendary[0]).toEqual(["ATT +13%", "Boss Damage +40%", "Boss Damage +35%", "Ignore Enemy DEF +40%", "Ignore Enemy DEF +35%"]);
+    // an emblem can't roll Boss Damage (Nexon's tables)
+    expect((await picks("emblem")).legendary[0].some((l: string) => l.startsWith("Boss"))).toBe(false);
+    expect((await picks("emblem")).legendary[0][0]).toMatch(/^ATT /);
+    expect((await ok(api().get("/api/quanah/items/ring-restraint/options"))).body.picks).toBeNull();
+  });
+  it("the picker by class: a mage's Magic ATT %, Xenon's three stats, Demon Avenger's HP % and no all stats", async () => {
+    const first = async (job: QuanahCharacterInput["job"], key: string) => {
+      await make({ ...NL, job });
+      return (await ok(api().get(`/api/quanah/items/${key}/options`))).body.picks.legendary[0] as string[];
+    };
+    expect((await first("Bishop", "libae-weapon"))[0]).toMatch(/^Magic ATT /);
+    await ok(api().delete("/api/quanah/character"));
+    expect((await first("Xenon", "libae-top")).map((l) => l.split(" +")[0])).toEqual(expect.arrayContaining(["STR", "DEX", "LUK", "All Stats"]));
+    await ok(api().delete("/api/quanah/character"));
+    const da = await first("Demon Avenger", "libae-top");
+    expect(da.every((l) => l.startsWith("Max HP"))).toBe(true);
+  });
+  it("400 for a bad attack; 404 for an unknown item", async () => {
+    await make();
+    expect((await api().get("/api/quanah/items/libae-weapon/options?att=-1")).status).toBe(400);
+    expect((await api().get("/api/quanah/items/mapae/options?level=160")).status).toBe(400); // (no level since v6.2.2)
     expect((await api().get("/api/quanah/items/nope/options")).status).toBe(404);
   });
 });

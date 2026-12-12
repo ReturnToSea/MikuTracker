@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { QuanahItemView } from "../src/api/types";
 import { qItem } from "./quanahFixtures";
-import { copiesNeeded, copiesText, costText, countText, draftOf, finished, fitPotential, flameText, groupCount, isDirty, needSum, potentialText, ringText, starsText, toFarmText, toSave, wayShort } from "../src/lib/quanah";
+import { copiesNeeded, copiesText, costText, countText, draftOf, finished, flameText, groupCount, isDirty, needSum, pickChoices, potentialText, ringText, starsText, toFarmText, toSave, wayShort, withPickRank } from "../src/lib/quanah";
 
 const have = (stars: number, lines: number, o: Partial<QuanahItemView> = {}) => qItem({ saved: { have: true, stars, flames: {}, potential: { rank: "legendary", lines: [null, null, null] } }, lines: { lines, prime: 0 }, ...o });
 
@@ -15,6 +15,9 @@ describe("finished: 22★ and 3 lines that count", () => {
   it("an item that takes no stars or potential needs only what it can take", () => {
     expect(finished(have(0, 3, { starMax: 0 }))).toBe(true); // the emblem
     expect(finished(have(22, 0, { starMax: 22, potential: false }))).toBe(true); // Total Control
+    // gloves (v6.2.2): a Crit Damage line (their only prime) and another that counts
+    const gloves = (lines: number, prime: number) => finished(qItem({ rule: "gloves", saved: { have: true, stars: 22, flames: {}, potential: null }, lines: { lines, prime } }));
+    expect([gloves(2, 1), gloves(3, 0), gloves(1, 1), gloves(2, 2)]).toEqual([true, false, false, true]);
   });
 });
 
@@ -81,12 +84,11 @@ describe("copies and what's still needed (v6.2.0)", () => {
 });
 
 describe("the editor's draft", () => {
-  it("fills in what its boxes show: how it's starred, its copies, a secondary's Boss lines, a ring's level, the Mapae's level", () => {
+  it("fills in what its boxes show: how it's starred, its copies, a secondary's Boss lines, a ring's level", () => {
     expect(draftOf(qItem())).toEqual({ have: false, stars: 0, flames: {}, potential: null, modes: [0, 0, 0, 0, 0, 0, 0] });
     expect(draftOf(qItem({ spares: true, modes: [3, 3, 3, 3, 3, 3, 3] }))).toMatchObject({ copies: 0, modes: [3, 3, 3, 3, 3, 3, 3] });
     expect(draftOf(qItem({ starMax: 0, bossBox: true }))).toEqual({ have: false, stars: 0, flames: {}, potential: null, bossMax: 0 });
     expect(draftOf(qItem({ ring: true }))).toMatchObject({ ring: 0 });
-    expect(draftOf(qItem({ levelBox: true, level: 140 }))).toMatchObject({ level: 140 });
   });
   it("is dirty only when something changed (flame order doesn't matter)", () => {
     const i = qItem({ saved: { have: true, stars: 3, flames: { LUK: 5, ATT: 4 }, potential: null } });
@@ -102,7 +104,8 @@ describe("the editor's draft", () => {
     expect(toSave(d, qItem({ spares: true }))).toEqual({ ...base, copies: 2 });
     expect(toSave(d, qItem({ starMax: 0, bossBox: true }))).toEqual({ ...base, stars: 0, bossMax: 1 });
     expect(toSave(d, qItem({ starMax: 0, ring: true }))).toEqual({ have: true, stars: 0, flames: {}, potential: null, ring: 4 });
-    expect(toSave(d, qItem({ levelBox: true, starMax: 22 }))).toEqual({ ...base, level: 150 });
+    // never a level (the Mapae's was typed until v6.2.2: a saved one isn't sent back)
+    expect(toSave(d, qItem({ key: "mapae", starMax: 22 }))).toEqual(base);
     expect(toSave(d, qItem({ attBox: true }))).toEqual({ ...base, att: 200 });
   });
   it("how it's starred is sent once it's picked: its kind's usual way isn't pinned by another change", () => {
@@ -116,14 +119,17 @@ describe("the editor's draft", () => {
   });
 });
 
-describe("fitting a draft's lines to new options (the Mapae's level changed)", () => {
-  const options = { legendary: [[{ line: "LUK +13%" }, { line: "All Stats +10%" }], [{ line: "LUK +10%" }, { line: "LUK +13%" }], [{ line: "LUK +10%" }]] };
-  it("a line no longer offered becomes the nearest of its kind; one with no kind left goes; the rest stay", () => {
-    expect(fitPotential({ rank: "legendary", lines: ["LUK +12%", "LUK +9%", "Max HP +12%"] }, options)).toEqual({ rank: "legendary", lines: ["LUK +13%", "LUK +10%", null] });
-    expect(fitPotential({ rank: "legendary", lines: ["All Stats +10%", null, "LUK +10%"] }, options)).toEqual({ rank: "legendary", lines: ["All Stats +10%", null, "LUK +10%"] });
+describe("the potential picker's lines (v6.2.2): Unique and Legendary, the server's short lists", () => {
+  const o = { picks: { legendary: [["LUK +13%", "All Stats +10%"], ["LUK +13%", "LUK +10%"], ["LUK +10%"]], unique: [["LUK +10%"], ["LUK +10%", "LUK +7%"], []] } };
+  it("a line's choices at a rank, in the server's order; none for a rank or item without", () => {
+    expect(pickChoices(o, "legendary", 1)).toEqual(["LUK +13%", "LUK +10%"]);
+    expect(pickChoices(o, "unique", 2)).toEqual([]);
+    expect(pickChoices(o, "epic", 0)).toEqual([]);
+    expect(pickChoices({ picks: null }, "legendary", 0)).toEqual([]);
   });
-  it("nothing to fit: no lines, or a rank the options don't have", () => {
-    expect(fitPotential(null, options)).toBeNull();
-    expect(fitPotential({ rank: "epic", lines: ["LUK +6%", null, null] }, options)).toEqual({ rank: "epic", lines: ["LUK +6%", null, null] });
+  it("changing the rank keeps only the lines the new rank offers too", () => {
+    expect(withPickRank({ rank: "legendary", lines: ["LUK +13%", "LUK +10%", "LUK +10%"] }, "unique", o)).toEqual({ rank: "unique", lines: [null, "LUK +10%", null] });
+    expect(withPickRank(null, "legendary", o)).toEqual({ rank: "legendary", lines: [null, null, null] });
   });
 });
+

@@ -52,8 +52,9 @@ const s3: Sec = {
       hours: 30,
       p90: 30,
       rows: [
-        { name: "Quanah Crystals", have: "40,000", hours: 11.2 },
+        { name: "Quanah Crystals", have: "40,000 / 403,655", bosses: 344_000, hours: 11.2 },
         { name: "Gold tickets", have: "4 / 304", hours: 30 },
+        { name: "Grindstones", have: "20 / 0", done: true, hours: 0 },
       ],
     },
     { activity: "Bossing", where: "", hours: 20, p90: 40, rows: [{ name: "Normal Malefic Star", have: "1 Gold · 3 / 7 Pitched · ~300 runs", hours: 20 }] },
@@ -143,6 +144,17 @@ describe("the Quanah Progress tab", () => {
     expect(sec.getByText("Quanah Crystals").closest(".a-row")!.classList.contains("longest")).toBe(false);
     expect(sec.getByText("1 Gold · 3 / 7 Pitched · ~300 runs")).toBeTruthy();
     expect(sec.getAllByText("90% 40 h").length).toBeGreaterThan(0); // the bossing's 90%, apart from its average
+  });
+  it("a line: on hand / all needed, what the stage's bosses drop after it, ✓ once nothing's needed (v6.2.2)", async () => {
+    fakeServer(routes(MINE));
+    renderWithApp(<App />, "/event/quanah/progress");
+    await screen.findByRole("region", { name: "2. Lv. 281" });
+    await userEvent.click(within(screen.getByRole("group", { name: "Sections" })).getByRole("button", { name: /3\. 3-2/ }));
+    const sec = within(screen.getByRole("region", { name: "3. 3-2 / 3-3 farming" }));
+    const line = (name: string) => sec.getByText(name).closest(".a-row")!.children[1]!.textContent;
+    expect(line("Quanah Crystals")).toBe(" 40,000 / 403,655 · from bosses ~344,000");
+    expect(line("Grindstones")).toBe(" 20 / 0 ✓");
+    expect(line("Gold tickets")).toBe(" 4 / 304");
   });
   it("a line counted on another tab links there (Sol Janus: HEXA)", async () => {
     fakeServer(routes(MINE));

@@ -1,11 +1,11 @@
-import { CLASSES, POTENTIAL_RANKS, QUANAH_LEVEL_MIN, QUANAH_MODE_FROM, QUANAH_SAFEST, type QuanahCharacterInput, type QuanahItemInput } from "@miku/shared";
+import { CLASSES, QUANAH_LEVEL_MIN, QUANAH_MODE_FROM, QUANAH_SAFEST, type QuanahCharacterInput, type QuanahItemInput } from "@miku/shared";
 import { Fragment, useEffect, useState } from "react";
 import { useDeleteQuanahCharacter, useQuanah, useQuanahOptions, useQuanahProgress, useQuanahStarForce, useSaveQuanahCharacter, useSaveQuanahItem, useSaveQuanahProgress } from "../api/hooks";
 import type { QuanahBoard, QuanahItemView, QuanahProgressBoard } from "../api/types";
 import { Stars } from "../components/GearDetails";
 import { Box } from "../components/QuanahBox";
-import { lineChoices, rankName, toggleFlame, withRank } from "../lib/gearDetails";
-import { copiesNeeded, copiesText, costText, countText, draftOf, fitPotential, flameText, groupCount, isDirty, needSum, potentialText, ringText, starsText, toFarmText, toSave, wayShort } from "../lib/quanah";
+import { rankName, toggleFlame } from "../lib/gearDetails";
+import { copiesNeeded, copiesText, costText, countText, draftOf, flameText, groupCount, isDirty, needSum, PICK_RANKS, pickChoices, potentialText, ringText, starsText, toFarmText, toSave, wayShort, withPickRank } from "../lib/quanah";
 import { timeText } from "../lib/quanahProgress";
 
 // Event World: Quanah's Gear tab (v6.0.0, event mode; layout B of five mockups, tempdata/v60/mockups/):
@@ -176,13 +176,9 @@ function Editor({ item, onClose }: { item: QuanahItemView; onClose: () => void }
   // a new draft only for another item or what's saved changing (a reload of the board mustn't drop edits)
   const savedKey = `${item.key}|${JSON.stringify(item.saved)}`;
   useEffect(() => setD(draftOf(item)), [savedKey]);
-  const opts = useQuanahOptions(item.key, { level: item.levelBox ? d.level : undefined, att: item.attBox ? d.att : undefined });
+  const opts = useQuanahOptions(item.key, { att: item.attBox ? d.att : undefined });
   const save = useSaveQuanahItem();
   const o = opts.data;
-  // new options (the Mapae's level changed): the draft's lines fitted to them
-  useEffect(() => {
-    if (o) setD((x) => (JSON.stringify(fitPotential(x.potential, o.potential)) === JSON.stringify(x.potential) ? x : { ...x, potential: fitPotential(x.potential, o.potential) }));
-  }, [o]);
   const dirty = isDirty(d, item);
   const set = (p: Partial<QuanahItemInput>) => setD((x) => ({ ...x, ...p }));
   const acts = (
@@ -220,17 +216,11 @@ function Editor({ item, onClose }: { item: QuanahItemView; onClose: () => void }
     <div className="q-ed">
       <h3>{item.name}</h3>
       <div className="meta row">
-        <span>Lv. {item.levelBox ? d.level : item.level}</span>
+        <span>Lv. {item.level}</span>
         {item.starMax > 0 && <span>up to {item.starMax}★</span>}
         <label className="small">
           <input type="checkbox" aria-label="Obtained" checked={d.have} onChange={(e) => set({ have: e.target.checked })} /> Obtained
         </label>
-        {item.levelBox && (
-          <label className="small">
-            Item level <input className="text-input count" type="number" aria-label="Item level" min={1} max={300} value={d.level ?? item.level} onChange={(e) => set({ level: Math.max(1, Math.min(300, Math.floor(Number(e.target.value) || 1))) })} />
-            {!item.levelConfirmed && <span className="q-unconf"> unconfirmed (Lv. 140 assumed)</span>}
-          </label>
-        )}
         {item.attBox && (
           <label className="small">
             Its own ATT <input className="text-input count" type="number" aria-label="Weapon attack" min={0} max={2000} value={d.att ?? 0} onChange={(e) => set({ att: Math.max(0, Math.min(2000, Math.floor(Number(e.target.value) || 0))) })} />
@@ -254,15 +244,15 @@ function Editor({ item, onClose }: { item: QuanahItemView; onClose: () => void }
             ) : (
               <p className="tiny muted">Takes no stars in Quanah.</p>
             )}
-            {o.potential && (
+            {o.picks && (
               <>
                 <h4>Potential</h4>
                 <div className="q-pot">
                   <label>
                     <span>Rank</span>
-                    <select aria-label="Rank" value={rank ?? ""} onChange={(e) => set({ potential: e.target.value ? withRank(d.potential, e.target.value as (typeof POTENTIAL_RANKS)[number], o) : null })}>
+                    <select aria-label="Rank" value={rank ?? ""} onChange={(e) => set({ potential: e.target.value ? withPickRank(d.potential, e.target.value as (typeof PICK_RANKS)[number], o) : null })}>
                       <option value="">None</option>
-                      {POTENTIAL_RANKS.map((r) => (
+                      {PICK_RANKS.map((r) => (
                         <option key={r} value={r}>
                           {rankName(r)}
                         </option>
@@ -273,9 +263,9 @@ function Editor({ item, onClose }: { item: QuanahItemView; onClose: () => void }
                     [0, 1, 2].map((i) => (
                       <label key={i}>
                         <span>Line {i + 1}</span>
-                        <select aria-label={`Line ${i + 1}`} value={d.potential!.lines[i] ?? ""} onChange={(e) => set({ potential: { rank, lines: d.potential!.lines.map((l, j) => (j === i ? e.target.value || null : l)) } })}>
+                        <select aria-label={`Line ${i + 1}`} value={pickChoices(o, rank, i).includes(d.potential!.lines[i] ?? "") ? d.potential!.lines[i]! : ""} onChange={(e) => set({ potential: { rank, lines: d.potential!.lines.map((l, j) => (j === i ? e.target.value || null : l)) } })}>
                           <option value="">—</option>
-                          {lineChoices(o, rank, i).map((l) => (
+                          {pickChoices(o, rank, i).map((l) => (
                             <option key={l}>{l}</option>
                           ))}
                         </select>
@@ -422,7 +412,7 @@ function ItemTable({ section, needs }: { section: QuanahBoard["sections"][number
                         </button>
                         {!i.saved.have && <span className="chip no">not yet</span>}
                       </td>
-                      <td>{i.levelBox ? (i.saved.level ?? i.level) : i.level}</td>
+                      <td>{i.level}</td>
                       <td>{starsText(i)}</td>
                       <td>
                         {i.ring ? (

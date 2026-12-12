@@ -38,7 +38,7 @@ Each player's hours are worked out section by section, the same way as the avera
 
 ## The Mapae's double prime
 
-The Mapae's double prime is 1 roll in about 3,193 (a Night Lord's Mapae at Lv. 140), at 2 Mapae Fragments a roll:
+The Mapae's double prime is 1 roll in about 3,193 (a Night Lord's Mapae at Lv. 160), at 2 Mapae Fragments a roll:
 
 $$
 \text{average} = \frac{2}{1/3{,}193} \approx 6{,}385 \text{ Fragments}

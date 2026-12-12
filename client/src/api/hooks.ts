@@ -393,15 +393,15 @@ export const useRemovePitchedClear = () =>
 // ── v6.0.0: Event World Quanah ──
 // The Quanah character and its Gear tab; every change loads the board again (its counts are the server's).
 export const useQuanah = () => useQuery({ queryKey: keys.quanah, queryFn: () => api<QuanahBoard>("/quanah") });
-// What can be set on an item, with the Mapae's level or Libae's weapon's attack being typed.
-export function useQuanahOptions(key: string | null, typed: { level?: number; att?: number } = {}) {
+// What can be set on an item, with Libae's weapon's attack being typed.
+export function useQuanahOptions(key: string | null, typed: { att?: number } = {}) {
   const query = new URLSearchParams(Object.entries(typed).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]]))).toString();
   return useQuery({
     queryKey: keys.quanahOptions(key ?? "", query),
     queryFn: () => api<QuanahItemOptions>(`/quanah/items/${key}/options${query ? `?${query}` : ""}`),
     enabled: key !== null,
     staleTime: Infinity,
-    // a level or attack being typed: the item's previous options until the new ones come (no "Loading…" each keystroke)
+    // an attack being typed: the item's previous options until the new ones come (no "Loading…" each keystroke)
     placeholderData: (previous, query) => (query?.queryKey[2] === key ? previous : undefined),
   });
 }

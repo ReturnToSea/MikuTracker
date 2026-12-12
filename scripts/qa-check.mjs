@@ -1616,7 +1616,10 @@ try {
   await ed.getByLabel("Line 1", { exact: true }).waitFor().catch(() => {});
   await ed.getByLabel("Obtained").check();
   await ed.getByRole("button", { name: "22 stars", exact: true }).click();
+  const optionsOf = async (label) => (await ed.getByLabel(label, { exact: true }).locator("option").allInnerTexts()).map((t) => t.trim()).join(" | ");
+  check("Quanah", "the potential picker: None, Unique and Legendary only (v6.2.2)", (await optionsOf("Rank")) === "None | Unique | Legendary", await optionsOf("Rank"));
   await ed.getByLabel("Rank").selectOption("legendary");
+  check("Quanah", "a hat's line 1 offers only what matters, each stat together, the higher value first: LUK, all stats, the cooldowns (v6.2.2)", (await optionsOf("Line 1")) === "— | LUK +13% | All Stats +10% | Skill Cooldown -2 sec | Skill Cooldown -1 sec", await optionsOf("Line 1"));
   await ed.getByLabel("Line 1", { exact: true }).selectOption("LUK +13%");
   await ed.getByLabel("Line 2", { exact: true }).selectOption("LUK +10%");
   await ed.getByLabel("Line 3", { exact: true }).selectOption("Skill Cooldown -2 sec");
@@ -1629,21 +1632,30 @@ try {
   const hatRow = (await rowOf("Libae's Supercharged Hat").innerText()).replace(/\s+/g, " ");
   check("Quanah", "saved and kept after reloading: 22 / 30, three lines that count (a hat's cooldown line too), flame score 54 / 240", /22 \/ 30/.test(hatRow) && (await rowOf("Libae's Supercharged Hat").locator(".dots span:not(.off)").count()) === 3 && /54 \/ 240/.test(hatRow), hatRow);
   check("Quanah", "the count follows: 1 / 8 at 22★ 3L", /1 \/ 8 at 22★ 3L/.test(await grp("Libae").innerText()));
+  // the gloves (v6.2.2): Crit Damage counts and is their only prime; a Crit Damage line and another reach "22★ 3L"
+  await api("PUT", "/quanah/items/libae-gloves", { have: true, stars: 22, flames: {}, potential: { rank: "legendary", lines: ["Critical Damage +8%", "LUK +10%", null] } });
+  await go("/event/quanah/gear");
+  await page.getByRole("region", { name: "In Quanah" }).waitFor();
+  check("Quanah", "the gloves: a Crit Damage line and a LUK line count (2 dots), enough for their 22★ 3L: 2 / 8 (v6.2.2)", (await rowOf("Libae's Supercharged Gloves").locator(".dots span:not(.off)").count()) === 2 && /2 \/ 8 at 22★ 3L/.test(await grp("Libae").innerText()), await grp("Libae").innerText());
+  await page.getByRole("button", { name: "Libae's Supercharged Gloves", exact: true }).click();
+  const gloveLines = (await page.locator(".q-ed").getByLabel("Line 2", { exact: true }).locator("option").allInnerTexts()).map((t) => t.trim()).join(" | ");
+  check("Quanah", "the gloves' lines 2–3: LUK, all stats, Crit Damage (v6.2.2)", gloveLines === "— | LUK +13% | LUK +10% | All Stats +10% | All Stats +7% | Critical Damage +8%", gloveLines);
+  await page.locator(".q-ed").getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Ring of Restraint", exact: true }).click();
   await page.getByRole("group", { name: "Ring level" }).getByRole("button", { name: "Lv. 5" }).click();
   await page.locator(".q-ed").getByRole("button", { name: "Save" }).click();
   await settle(800);
   check("Quanah", "a ring: just its level (Lv. 5: 1 / 2 at Lv. 5)", /1 \/ 2 at Lv\. 5/.test(await grp("Rings").innerText()) && /Lv\. 5/.test(await rowOf("Ring of Restraint").innerText()));
   await page.getByRole("button", { name: "Inspector's Mapae", exact: true }).click();
-  check("Quanah", "the Mapae: its item level in a box, Lv. 140 to start, marked unconfirmed", (await page.locator(".q-ed").getByLabel("Item level").inputValue()) === "140" && /unconfirmed/.test(await page.locator(".q-ed").innerText()));
+  check("Quanah", "the Mapae: Lv. 160, no item level box, nothing unconfirmed (v6.2.2)", (await page.locator(".q-ed").getByLabel("Item level").count()) === 0 && /Lv\. 160/.test(await page.locator(".q-ed").innerText()) && !/unconfirmed/.test(await page.locator(".q-ed").innerText()));
   // double prime (v6.1.1): done only with all three lines right
   const mapaeWith = async (third) => {
-    await api("PUT", "/quanah/items/mapae", { have: true, stars: 0, flames: {}, potential: { rank: "legendary", lines: ["LUK +12%", "LUK +12%", third] } });
+    await api("PUT", "/quanah/items/mapae", { have: true, stars: 0, flames: {}, potential: { rank: "legendary", lines: ["LUK +13%", "LUK +13%", third] } });
     await go("/event/quanah/gear");
     await page.getByRole("region", { name: "In Quanah" }).waitFor();
     return grp("Inspector's Mapae").innerText();
   };
-  check("Quanah", "the Mapae's goal, double prime, done or not (v6.1.1): not with all stats as its third line, done with LUK", /double prime: not yet/i.test(await mapaeWith("All Stats +9%")) && /double prime: done/i.test(await mapaeWith("LUK +9%")), await grp("Inspector's Mapae").innerText());
+  check("Quanah", "the Mapae's goal, double prime, done or not (v6.1.1): not with all stats as its third line, done with LUK", /double prime: not yet/i.test(await mapaeWith("All Stats +10%")) && /double prime: done/i.test(await mapaeWith("LUK +10%")), await grp("Inspector's Mapae").innerText());
   await api("PUT", "/quanah/items/mapae", { have: false, stars: 0, flames: {}, potential: null });
   await go("/event/quanah/gear");
   await page.getByRole("region", { name: "In Quanah" }).waitFor();
@@ -1727,12 +1739,26 @@ try {
   const s3 = page.getByRole("region", { name: "3. 3-2 / 3-3 farming" });
   check("Quanah", "section 3: Farming, Bossing and Upgrading (no Battlesim), its bosses named (Normal Malefic Star, Extreme Lotus; no Extreme Kalos with Arcane on), the longest farming need marked", /Normal Malefic Star/.test(await s3.innerText()) && /Extreme Lotus/.test(await s3.innerText()) && !/Extreme Kalos/.test(await s3.innerText()) && (await s3.locator(".a-row.longest").count()) === 1 && (await s3.locator(".p-sum3 > div").count()) === 3, (await s3.innerText()).replace(/\s+/g, " "));
   const s3Row = async (name) => (await s3.locator(".a-row", { hasText: name }).first().innerText()).replace(/\s+/g, " ");
-  check("Quanah", "Sol Hecate by its level, a farming line of section 3, linked to the HEXA tab", /^Sol Hecate 0 \/ 20 /.test(await s3Row("Sol Hecate")) && (await s3.getByRole("link", { name: "Sol Hecate" }).count()) === 1, await s3Row("Sol Hecate"));
+  check("Quanah", "Sol Hecate by its level and fragments (owned / all needed to here), a farming line of section 3, linked to the HEXA tab (v6.2.2)", /^Sol Hecate Lv\. 0 \/ 20 · [\d,]+ \/ [\d,]+ frags /.test(await s3Row("Sol Hecate")) && (await s3.getByRole("link", { name: "Sol Hecate" }).count()) === 1, await s3Row("Sol Hecate"));
+  const onHand = (await page.getByLabel("Crystals on hand", { exact: true }).inputValue()).replace(/,/g, "");
+  check("Quanah", "a resource's line: what's on hand (as typed) / all needed to the end of the section, what its bosses drop after it (v6.2.2)", new RegExp(`^Quanah Crystals ${Number(onHand).toLocaleString("en-US")} / [\\d,]+ · from bosses ~[\\d,]+ `).test(await s3Row("Quanah Crystals")), `${onHand}: ${await s3Row("Quanah Crystals")}`);
+  check("Quanah", "the Pitched items: Normal Malefic Star first, the last ones on its line (no \"Their own bosses, later\": v6.2.2)", /^Normal Malefic Star 1 Gold · \d \/ 7 Pitched · ~[\d,]+ runs/.test(await s3Row("Normal Malefic Star")) && !/later/.test(await s3.innerText()), await s3Row("Normal Malefic Star"));
   check("Quanah", "a Dawn ring starred with no Safeguard: its copies farmed from Chaos Guardian Angel Slime (v6.2.0)", /Dawn Guardian Angel Ring · ~1,\d{3} runs/.test(await s3Row("Chaos Guardian Angel Slime")), await s3Row("Chaos Guardian Angel Slime"));
   await s3.getByRole("button", { name: /Star Force/ }).click();
   const todo = (await s3.getByRole("group", { name: "Star Force" }).innerText()).replace(/\s+/g, " ");
-  check("Quanah", "Upgrading opens item by item, the same ones joined (Libae × 7 from 21★ to 22★; the hat's done), with taps, Crystals and time (v6.2.0)", /Libae × 7 21 → 22★ ~[\d,]+ taps [\d,]+ Crystals/.test(todo) && /Mapae Frags/.test(todo), todo);
+  check("Quanah", "Upgrading opens item by item, the same ones joined (Libae × 6 from 21★ to 22★; the hat and gloves are done), with taps, Crystals and time (v6.2.0)", /Libae × 6 21 → 22★ ~[\d,]+ taps [\d,]+ Crystals/.test(todo) && /Mapae Frags/.test(todo), todo);
   check("Quanah", "the boss lines' tickets from Settings (Extreme Black Mage: 2 Gold)", /2 Gold · Genesis Badge/.test(await s3Row("Extreme Black Mage")), await s3Row("Extreme Black Mage"));
+  // ✓ only once nothing's needed (v6.2.2): both rings at Lv. 5, so no Grindstones left to need
+  check("Quanah", "a line still needing something has no ✓", !/✓/.test(await s3Row("Grindstones")), await s3Row("Grindstones"));
+  await api("PUT", "/quanah/items/ring-continuous", { have: true, stars: 0, flames: {}, potential: null, ring: 5 });
+  await go("/event/quanah/progress");
+  await page.getByRole("region", { name: "Overall" }).waitFor();
+  await page.getByRole("group", { name: "Sections" }).getByRole("button", { name: /3\. 3-2/ }).click();
+  check("Quanah", "both rings at Lv. 5: Grindstones on hand / 0 ✓ (v6.2.2)", /^Grindstones [\d,]+ \/ 0 ✓/.test(await s3Row("Grindstones")), await s3Row("Grindstones"));
+  await api("PUT", "/quanah/items/ring-continuous", { have: false, stars: 0, flames: {}, potential: null, ring: 0 });
+  await go("/event/quanah/progress");
+  await page.getByRole("region", { name: "Overall" }).waitFor();
+  await page.getByRole("group", { name: "Sections" }).getByRole("button", { name: /3\. 3-2/ }).click();
   await shot("quanah-progress");
   await page.getByRole("group", { name: "Sections" }).getByRole("button", { name: /4\. Post-endgame/ }).click();
   const s4Text = (await page.getByRole("region", { name: "4. Post-endgame" }).innerText()).replace(/\s+/g, " ");

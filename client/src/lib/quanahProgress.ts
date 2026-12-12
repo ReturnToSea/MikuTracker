@@ -80,3 +80,6 @@ export function finish(left: Hours, hoursADay: number, ends: string, now: Date):
   const far = at.getFullYear() > end.getFullYear();
   return { text: at.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(far ? { year: "numeric" } : {}) }), late: at > end };
 }
+
+// What a stage's boss runs still to do drop of a line's need (v6.2.2): "from bosses ~12,500" ("" when none).
+export const bossText = (n: number | undefined): string => (n && n >= 0.5 ? `from bosses ~${Math.round(n).toLocaleString("en-US")}` : "");

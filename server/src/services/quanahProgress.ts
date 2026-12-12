@@ -151,29 +151,30 @@ export async function quanahStarForce(ownerId: string, key: string, stars: numbe
 }
 
 // A roll's chances at Legendary of 2 or 3 lines that count and of a double prime (each line its own options and chances;
-// `bossMax`: the most Boss Damage % lines a weapon's, secondary's or emblem's double prime can have).
+// `bossMax`: the most Boss Damage % lines a weapon's, secondary's or emblem's double prime can have); on gloves (v6.2.2)
+// of a Crit Damage line, of one among 2 that count, and their double prime: 2 Crit Damage lines, the third anything.
 export function rollChances(def: Pick<QuanahDef, "potential" | "level" | "rule">, job: string, bossMax = 0): RollChances | null {
   if (!def.potential) return null;
   const leg = potentialOptions(def.potential, def.level).legendary;
   if (!leg) return null;
   const top = topLines(def);
   // each line's outcomes, alike ones together: whether it counts; toward a double prime, prime or right, Boss or not
-  interface Outcome { chance: number; count: boolean; prime: boolean; right: boolean; boss: boolean }
+  interface Outcome { chance: number; count: boolean; prime: boolean; right: boolean; boss: boolean; crit: boolean }
   const per = leg.map((line) => {
     const alike = new Map<string, Outcome>();
     let told = 0;
     for (const o of line) {
       const c = countLines(def.rule, [o.line], job, top);
-      const x = { count: c.lines > 0, prime: c.prime > 0, right: c.lines > 0 && countsForDouble(o.line), boss: isBoss(o.line) };
+      const x = { count: c.lines > 0, prime: c.prime > 0, right: c.lines > 0 && countsForDouble(o.line), boss: isBoss(o.line), crit: def.rule === "gloves" && c.prime > 0 };
       const k = JSON.stringify(x);
       alike.set(k, { ...x, chance: (alike.get(k)?.chance ?? 0) + o.chance / 100 });
       told += o.chance / 100;
     }
     // (the tables' chances are rounded: what's missing counts as nothing)
-    if (told < 1) alike.set("rest", { chance: 1 - told, count: false, prime: false, right: false, boss: false });
+    if (told < 1) alike.set("rest", { chance: 1 - told, count: false, prime: false, right: false, boss: false, crit: false });
     return [...alike.values()];
   });
-  const out: RollChances = { lines2: 0, lines3: 0, double: 0 };
+  const out: RollChances = { lines2: 0, lines3: 0, double: 0, crit: 0, crit2: 0 };
   for (const a of per[0]!) for (const b of per[1]!) for (const c of per[2]!) {
     const roll = [a, b, c];
     const chance = a.chance * b.chance * c.chance;
@@ -181,12 +182,15 @@ export function rollChances(def: Pick<QuanahDef, "potential" | "level" | "rule">
     const counted = n((o) => o.count);
     if (counted >= 2) out.lines2 += chance;
     if (counted === 3) out.lines3 += chance;
-    if (n((o) => o.right) === 3 && n((o) => o.prime) >= 2 && n((o) => o.right && o.boss) <= bossMax) out.double += chance;
+    const crits = n((o) => o.crit);
+    if (crits >= 1) out.crit += chance;
+    if (crits >= 1 && counted >= 2) out.crit2 += chance;
+    if (def.rule === "gloves" ? crits >= 2 : n((o) => o.right) === 3 && n((o) => o.prime) >= 2 && n((o) => o.right && o.boss) <= bossMax) out.double += chance;
   }
   return out;
 }
 // What an item's double prime is called, and what its 3 lines can be.
-const doubleText = (def: QuanahDef, bossMax: number) => (def.rule !== "wse" ? "double prime" : bossMax === 0 || def.key !== "secondary" ? "double prime, ATT" : bossMax === 3 ? "double prime, ATT or Boss" : `double prime, ${bossMax} Boss at most`);
+const doubleText = (def: QuanahDef, bossMax: number) => (def.rule === "gloves" ? "2 Crit Damage" : def.rule !== "wse" ? "double prime" : bossMax === 0 || def.key !== "secondary" ? "double prime, ATT" : bossMax === 3 ? "double prime, ATT or Boss" : `double prime, ${bossMax} Boss at most`);
 const canRollBoss = (def: QuanahDef) => def.rule === "wse" && def.potential !== "emblem";
 
 // ── flames: the score one flame in so many reaches, for each kind of item ──
@@ -241,7 +245,7 @@ export interface QuanahProgressBoard {
 }
 const GROUP_OF: Record<string, ItemGroup> = { libae: "libae", wse: "wse", pitched: "pitched", dawn: "dawn", mapae: "mapae", eternal: "eternal", arcane: "arcane", after: "arcane" };
 
-// The items shown, with the level and attack typed on them.
+// The items shown, with the attack typed on Libae's weapon.
 async function shownDefs(ownerId: string, job: string, show: { arcane: boolean; dawn: boolean }): Promise<(QuanahDef & { group: ItemGroup | null })[]> {
   return quanahCatalog(job, show, await savedItems(ownerId)).flatMap((s) => s.groups.flatMap((g) => g.items.map((d) => ({ ...d, group: GROUP_OF[g.key] ?? null }))));
 }
@@ -249,7 +253,7 @@ async function shownDefs(ownerId: string, job: string, show: { arcane: boolean; 
 export async function quanahProgressBoard(ownerId: string): Promise<QuanahProgressBoard> {
   const c = await character(ownerId);
   const [board, settings, progress, hexaTyped, defs] = await Promise.all([quanahBoard(ownerId), quanahSettings(ownerId), progressInput(ownerId), quanahHexaInput(ownerId), shownDefs(ownerId, c.job, c)]);
-  // (worked out as if no fragments were owned: those are taken off below, from the rest of the HEXA only)
+  // (worked out as if no fragments were owned: the plan gives those to Sol Janus, then Sol Hecate, then the rest: v6.2.2)
   const hexa = quanahHexaFor(c, { ...hexaTyped, owned: 0 });
   const views = new Map(board.sections.flatMap((s) => s.groups.flatMap((g) => g.items)).map((i) => [i.key, i]));
   // (each run worked out once for the items alike: the simulated players all draw from it)
@@ -268,6 +272,8 @@ export async function quanahProgressBoard(ownerId: string): Promise<QuanahProgre
       sfMax: def.starMax,
       rank: sv?.potential?.rank ?? null,
       lines: sv ? v.lines.lines : 0,
+      // (on gloves only Crit Damage is prime: its prime lines are its Crit Damage lines)
+      crits: sv && def.rule === "gloves" ? v.lines.prime : 0,
       double: sv ? v.doublePrime : false,
       rolls: rollChances(def, c.job, bossMax),
       doubleText: doubleText(def, bossMax),
@@ -288,20 +294,20 @@ export async function quanahProgressBoard(ownerId: string): Promise<QuanahProgre
   const janusT = job?.nodes.find((n) => n.key === "janus")?.costs;
   const hecateT = job?.nodes.find((n) => n.key === "hecate")?.costs;
   const cur = hexa.input.current;
-  // Sol Janus and Sol Hecate to 20: the fragments of the levels left (the owner: by level, whatever's owned)
+  // Sol Janus and Sol Hecate to 20: the fragments of the levels left (the owner: by level)
   const frags = (t: typeof janusT, from: number, to: number) => (t ? levelCost(t, Math.min(from, to), to).frags : 0);
   // the rest of what's wanted: everything the HEXA tab counts (Sol Janus only when ticked there) but those two's
   // levels up to 20 (only the ones wanted: the rest of them isn't in it), from the levels now or from nothing
   const want = (k: "janus" | "hecate") => Math.min(20, Math.max(cur[k], hexa.input.desired[k]));
   const restFrom = (all: number, janus: number, hecate: number) => Math.max(0, all - (hexa.input.janus ? frags(janusT, janus, want("janus")) : 0) - frags(hecateT, hecate, want("hecate")));
-  const restLeft = Math.max(0, restFrom(hexa.fragments.needed, cur.janus, cur.hecate) - hexaTyped.owned);
+  const restLeft = restFrom(hexa.fragments.needed, cur.janus, cur.hecate);
   const restAll = restFrom(hexa.invested.frags + hexa.fragments.needed, 0, 0);
   const input = (fresh: boolean): PlanInput => ({
     level: fresh ? 260 : c.level,
     items: Object.fromEntries(defs.map((d) => [d.key, item(d, fresh)])),
     hexa: fresh
-      ? { janus: 0, hecate: 0, janusFrags: frags(janusT, 0, 20), hecateFrags: frags(hecateT, 0, 20), restFrags: restAll }
-      : { janus: cur.janus, hecate: cur.hecate, janusFrags: frags(janusT, cur.janus, 20), hecateFrags: frags(hecateT, cur.hecate, 20), restFrags: restLeft },
+      ? { janus: 0, hecate: 0, janusFrags: frags(janusT, 0, 20), hecateFrags: frags(hecateT, 0, 20), restFrags: restAll, owned: 0, known: job !== null }
+      : { janus: cur.janus, hecate: cur.hecate, janusFrags: frags(janusT, cur.janus, 20), hecateFrags: frags(hecateT, cur.hecate, 20), restFrags: restLeft, owned: hexaTyped.owned, known: job !== null },
     // (from the start: nothing on hand, done or used)
     progress: fresh ? { ...QUANAH_PROGRESS_DEFAULTS, skillHours: progress.skillHours, field: progress.field } : progress,
     settings,

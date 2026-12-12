@@ -11,8 +11,9 @@ import { percentile, random } from "./starForce";
 //   2. Lv. 281: levelling Battlesim, for its longest need (the level, the gear's Crystals, Sol Janus).
 //   3. 3-2 / 3-3: farming for its longest need (it gives everything at once), the bosses its tickets pay for.
 //   4. post-endgame: farming, Normal Malefic Star for the Mapae, fragment-focused Battlesim for the rest of the HEXA.
-// and in each from 2 on the time spent upgrading. What a stage has over what it needs (on hand, farmed, dropped by its
-// bosses) goes on to the next. The average is worked out from each random step's mean; the 90% is the time 9 in 10
+// and in each from 2 on the time spent upgrading. Only what's on hand counts (v6.2.2, the owner): what the stages before
+// don't use of it goes on to the next, and nothing farmed in an earlier stage is counted ahead (until it's typed as on
+// hand); within a stage everything farmed at once counts, and what its own boss runs drop. The average is worked out from each random step's mean; the 90% is the time 9 in 10
 // players would be done by, from simulated players who each draw every step. Hours: null when a Setting they need isn't
 // typed yet, endless (Infinity) when what's typed there can never give what's needed (a rate of 0: v6.1.1).
 
@@ -20,14 +21,18 @@ export type Activity = "Farming" | "Bossing" | "Battlesim" | "Upgrading";
 export interface PlanInput {
   level: number;
   items: Record<string, PlanItem>; // the ones the Gear tab shows, by key
-  hexa: { janus: number; hecate: number; janusFrags: number; hecateFrags: number; restFrags: number }; // levels now; fragments of the levels left to 20 of each, and of the rest of what's wanted, less what's owned
+  // levels now; fragments of the levels left to 20 of each, and of the rest of what's wanted; owned (they go to Sol Janus,
+  // then Sol Hecate, then the rest: v6.2.2); known: the class has HEXA figures (not a SHINE class)
+  hexa: { janus: number; hecate: number; janusFrags: number; hecateFrags: number; restFrags: number; owned: number; known: boolean };
   progress: QuanahProgressInput;
   settings: QuanahSettingsInput;
 }
 
 export interface PlanRow<H = number | null> {
   name: string;
-  have: string; // "37 / 212", "1 Gold · 3 / 7 Pitched · ~240 runs"
+  have: string; // "37 / 212" (on hand / everything needed up to the end of the stage), "1 Gold · 3 / 7 Pitched · ~240 runs"
+  done?: true; // what's needed up to the end of the stage is all done (v6.2.2: ✓)
+  bosses?: number; // what the stage's boss runs still to do drop of it (v6.2.2: "from bosses ~12,500")
   hours: H; // null: a rate or run time not typed yet
   along?: true; // no hours of its own: it comes along with the stage
   from?: "gear" | "hexa"; // where its count lives (the page links there)
@@ -77,9 +82,15 @@ export const sumOf = (xs: (number | null)[]) => known(xs, (n) => n.reduce((a, b)
 const sure = (xs: (number | null)[]) => Math.max(0, ...xs.filter((h): h is number => h !== null && h !== Infinity));
 
 // ── the Pitched items (the owner): Normal Malefic Star's box gives one of 7 at random (~100 runs a box, 1 Gold a
-// run); each of the 7 also from its own boss (~200 runs, 2 Silver a run). For each set of items still missing, the
-// faster way to the next one, worked out exactly over every set (2⁷), each step's cost its runs' time plus the
-// farming its tickets take. ──
+// run); each of the 7 also from its own boss (~200 runs, 2 Silver a run). Worked out exactly over every set of items
+// still missing (2⁷), one of two ways:
+//   - Normal Malefic Star first (v6.2.2, the owner), while the Mapae's double prime isn't done: every Star run gives
+//     Mapae Fragments it needs anyway, so Star runs are never wasted, and an own-boss run is only for its item, which a box
+//     may give anyway. An item goes to its own boss only when that boss is faster than Star for that one item (its runs
+//     per drop × its time against ~7 boxes of Star runs: run time only) and the Silver on hand covers the average runs of
+//     every remaining item whose boss is (`silver`: only what's on hand, as everything in v6.2.2: none farmed is counted).
+//   - Once it's done, Star runs feed nothing: for each set the faster way to the next item, each step's cost its runs'
+//     time plus the farming its tickets take. ──
 export interface BoxPlan {
   items: string[]; // the items still missing, in BOX_ITEMS order
   act: Int8Array; // for each set of them (a bit each): -1 Normal Star, else the one to farm from its own boss
@@ -87,8 +98,12 @@ export interface BoxPlan {
   ownRuns: number[]; // each item's own boss's runs on average
   now: number[]; // the items whose own boss is the better way already (places in `items`)
 }
+export interface BoxWay {
+  starFirst: boolean; // the Mapae's double prime isn't done
+  silver: number; // Star first: the Silver on hand for own bosses (less what the stage's other Silver runs take)
+}
 const BOSS_OF = new Map(BOX_ITEMS);
-export function boxPlan(missing: readonly string[], s: QuanahSettingsInput, field: QuanahProgressInput["field"]): BoxPlan {
+export function boxPlan(missing: readonly string[], s: QuanahSettingsInput, field: QuanahProgressInput["field"], way: BoxWay = { starFirst: false, silver: 0 }): BoxPlan {
   const star = s.bosses.normalStar;
   const { gold, silver } = s.rates[field];
   // a run's cost in hours: its time and the farming its tickets take (what isn't typed counts as nothing, so the
@@ -100,6 +115,13 @@ export function boxPlan(missing: readonly string[], s: QuanahSettingsInput, fiel
   // E[mask]: the expected cost to get every item in mask; act[mask]: -1 Normal Star, else the item to farm
   const E = new Float64Array(1 << n);
   const act = new Int8Array(1 << n);
+  // Star first: the items whose own boss is faster than Star for that one item, and the Silver a set of them takes
+  // (a run time not typed never wins: an own boss whose time isn't typed stays on Star; Star's not typed, a typed own boss is
+  // the way whose hours can be known)
+  const starOne = star.seconds === null ? null : BOX_ITEMS.length * star.runsPerDrop * hoursOf(star.seconds)!;
+  const own = items.map((k) => BOSS_OF.get(k)!).map((b) => s.bosses[b].seconds !== null && (starOne === null || s.bosses[b].runsPerDrop * hoursOf(s.bosses[b].seconds)! < starOne - 1e-9));
+  const silverOf = (mask: number) => items.reduce((a, k, i) => (mask & (1 << i) && own[i] ? a + s.bosses[BOSS_OF.get(k)!].runsPerDrop * s.bosses[BOSS_OF.get(k)!].tickets : a), 0);
+  const firstOwn = (mask: number) => items.findIndex((_, i) => mask & (1 << i) && own[i]);
   const runsStar = new Float64Array(1 << n);
   const runsOwn: number[][] = [Array<number>(n).fill(0)];
   for (let mask = 1; mask < 1 << n; mask++) {
@@ -108,7 +130,8 @@ export function boxPlan(missing: readonly string[], s: QuanahSettingsInput, fiel
     const boxes = BOX_ITEMS.length / k.length;
     let best = boxes * star.runsPerDrop * starCost + k.reduce((a, i) => a + E[mask & ~(1 << i)]!, 0) / k.length;
     let pick = -1;
-    for (const i of k) {
+    if (way.starFirst) pick = firstOwn(mask) >= 0 && silverOf(mask) <= way.silver + 1e-9 ? firstOwn(mask) : -1;
+    else for (const i of k) {
       const b = BOSS_OF.get(items[i]!)!;
       const c = s.bosses[b].runsPerDrop * runCost(b, silver) + E[mask & ~(1 << i)]!;
       if (c < best - 1e-9) {
@@ -128,13 +151,13 @@ export function boxPlan(missing: readonly string[], s: QuanahSettingsInput, fiel
     }
   }
   // the own bosses that are the better way now: followed while the plan picks one (no Normal Star in between)
+  const all = (1 << n) - 1;
   const now: number[] = [];
-  let mask = (1 << n) - 1;
+  let mask = all;
   while (mask && act[mask]! >= 0) {
     now.push(act[mask]!);
     mask &= ~(1 << act[mask]!);
   }
-  const all = (1 << n) - 1;
   return { items, act, starRuns: runsStar[all]!, ownRuns: runsOwn[all]!, now };
 }
 // One simulated player following the plan (worked out once: every later set of missing items is one of its sets): the
@@ -253,6 +276,7 @@ type Block = Omit<PlanBlock, "p90">;
 interface Worked {
   sections: { key: string; title: string; left: number | null; blocks: Block[] }[];
   upgrades: Upgrade[];
+  silver: number; // the Silver stage 3's other Silver runs take (the Dawn pieces', the spares'): set aside from what's on hand
 }
 // The whole plan with one way of drawing the random steps. `rows`: with its lines (the average; a simulated player's
 // hours are enough).
@@ -296,10 +320,21 @@ function work(p: PlanInput, d: Draw, rnd: (() => number) | null, box: BoxPlan, d
       }),
     };
   };
-  const stock: Stock = { crystals: g.crystals, gold: g.gold, silver: g.silver, grindstones: g.grindstones, mapae: g.mapae, hexa: 0 };
-  // what farming `hours` at a place's rates adds to the stock, less what's used (what isn't known: nothing)
-  const move = (hours: number, rate: QuanahSettingsInput["rates"]["a33"], used: Partial<Stock>) => {
-    for (const r of Object.keys(stock) as (keyof Stock)[]) stock[r] = Math.max(0, stock[r] + hours * (rate[r] ?? 0) - (used[r] ?? 0));
+  // what's on hand that the stages so far haven't used (v6.2.2: nothing farmed is added), and what they need in all
+  const stock: Stock = { crystals: g.crystals, gold: g.gold, silver: g.silver, grindstones: g.grindstones, mapae: g.mapae, hexa: p.hexa.owned };
+  const use = (used: Partial<Stock>) => {
+    for (const r of Object.keys(stock) as (keyof Stock)[]) stock[r] = Math.max(0, stock[r] - (used[r] ?? 0));
+  };
+  const total: Record<keyof Stock, number | null> = { crystals: 0, gold: 0, silver: 0, grindstones: 0, mapae: 0, hexa: 0 };
+  const add = (need: Partial<Record<keyof Stock, number | null>>) => {
+    for (const [r, n] of Object.entries(need) as [keyof Stock, number | null][]) total[r] = total[r] === null || n === null ? null : total[r]! + n;
+  };
+  // a line: on hand / everything needed up to the end of the stage, ✓ once that's all done, what its boss runs drop
+  const hand = (r: keyof Stock, bosses = 0, unit = "", before = ""): Pick<PlanRow, "have" | "done" | "bosses"> => {
+    const t = total[r];
+    if (t === null) return { have: "—" };
+    const have = r === "hexa" ? p.hexa.owned : g[r];
+    return { have: `${before}${fmt(have)} / ${fmt(t)}${unit}`, ...(t <= 0 && (r !== "hexa" || p.hexa.known) ? { done: true as const } : {}), ...(bosses > 0.5 ? { bosses } : {}) };
   };
   const runH = (runs: number, b: QuanahBoss) => {
     const h = hoursOf(s.bosses[b].seconds);
@@ -311,15 +346,15 @@ function work(p: PlanInput, d: Draw, rnd: (() => number) | null, box: BoxPlan, d
   // 1. 18/18: all of its typed hours until it's done (there's no working out a part of it: the owner)
   const h1 = g.skills >= QUANAH_LINES ? 0 : g.skillHours;
   const s1 = { key: "s1", title: "18/18", left: h1, blocks: [{ activity: "Farming" as const, where: "Proving Fields 1-1 / 1-2", hours: h1, rows: [{ name: "Skill lines", have: `/ ${QUANAH_LINES}`, hours: h1, typed: "skills" as const }] }] };
-  move(h1, s.rates.proving, {});
 
   // 2. Lv. 281: levelling Battlesim pays for everything at once
   const sim = s.rates.levelSim;
   const c2 = crystals(2);
   // (each level the same time, whatever EXP it needs: the owner)
   const level2 = p.level >= 281 ? 0 : (281 - p.level - g.pct / 100) * s.levelHours;
-  const janusH = div(p.hexa.janusFrags, sim.hexa);
+  const janusH = div(p.hexa.janusFrags - stock.hexa, sim.hexa);
   const crystals2 = c2 === null ? null : div(c2 - stock.crystals, sim.crystals);
+  add({ crystals: c2, hexa: p.hexa.janusFrags });
   const h2 = maxOf([level2, crystals2, janusH]);
   const up2 = upgrading(2);
   const rings = (level: number) => ["ring-restraint", "ring-continuous"].filter((k) => (it[k]?.ring ?? 0) >= level).length;
@@ -335,8 +370,8 @@ function work(p: PlanInput, d: Draw, rnd: (() => number) | null, box: BoxPlan, d
         rows: rows
           ? [
               { name: "Level", have: `${Math.min(p.level, 281)} / 281`, hours: level2 },
-              { name: "Quanah Crystals", have: c2 === null ? "—" : of(stock.crystals, c2), hours: crystals2 },
-              { name: "Sol Janus", have: of(p.hexa.janus, 20), hours: janusH, from: "hexa" as const },
+              { name: "Quanah Crystals", ...hand("crystals"), hours: crystals2 },
+              { name: "Sol Janus", ...hand("hexa", 0, " frags", `Lv. ${p.hexa.janus} / 20 · `), hours: janusH, from: "hexa" as const },
               { name: "Jewels at max level", have: `/ ${QUANAH_LINES}`, hours: 0, along: true as const, typed: "jewels" as const },
               { name: "Orbs", have: `/ ${QUANAH_ORBS}`, hours: 0, along: true as const, typed: "orbs" as const },
             ]
@@ -356,7 +391,7 @@ function work(p: PlanInput, d: Draw, rnd: (() => number) | null, box: BoxPlan, d
       },
     ],
   };
-  move(sure([level2, crystals2, janusH]), sim, { crystals: c2 ?? 0, hexa: p.hexa.janusFrags });
+  use({ crystals: c2 ?? 0, hexa: p.hexa.janusFrags });
 
   // 3. 3-2 / 3-3: the gear got and upgraded, Lv. 285, Sol Hecate, the Lv. 5 rings
   const runs: Runs = noRuns();
@@ -381,13 +416,11 @@ function work(p: PlanInput, d: Draw, rnd: (() => number) | null, box: BoxPlan, d
   runs.normalStar += drawn.starRuns;
   drawn.ownRuns.forEach((n, i) => (runs[BOSS_OF.get(box.items[i]!)!] += n));
   for (const i of box.now) line(BOSS_OF.get(box.items[i]!)!, it[box.items[i]!]!.name, drawn.ownRuns[i]!);
+  // the own bosses for later (not named yet: which items are left is luck): on Normal Malefic Star's line (v6.2.2)
   const later = box.items.map((_, i) => (box.now.includes(i) ? 0 : drawn.ownRuns[i]!));
   const laterRuns = later.reduce((a, b) => a + b, 0);
-  if (rows && laterRuns > 0.5) {
-    // (several bosses, whose tickets a run can differ: the Silver for all of those runs)
-    const silver = later.reduce((a, n, i) => a + n * s.bosses[BOSS_OF.get(box.items[i]!)!].tickets, 0);
-    bossRows.push({ name: "Their own bosses, later", have: `~${fmt(silver)} Silver · the last Pitched · ~${fmt(laterRuns)} runs`, hours: sumOf(later.map((n, i) => runH(n, BOSS_OF.get(box.items[i]!)!))) });
-  }
+  const laterH = sumOf(later.map((n, i) => runH(n, BOSS_OF.get(box.items[i]!)!)));
+  const boxSilver = drawn.ownRuns.reduce((a, n, i) => a + n * s.bosses[BOSS_OF.get(box.items[i]!)!].tickets, 0);
   // the hard Eternals from Extreme Kalos (its box is picked), then each Pitched item only a Gold boss gives
   const hardMissing = list.filter((i) => isHardEternal(i.key) && !i.have).length;
   const kalos = drops(hardMissing - g.rareBoxes, s.bosses.extremeKalos.runsPerDrop);
@@ -436,7 +469,14 @@ function work(p: PlanInput, d: Draw, rnd: (() => number) | null, box: BoxPlan, d
   const need3: Needs = { exp: expLeft(Math.max(p.level, 281), p.level >= 281 ? g.pct : 0, 285), crystals: crystals(3), grindstones: grind, hexa: p.hexa.hecateFrags, mapae: fragments(3) };
   const farm3 = farming(need3, stock, runs, s, g.field);
   runs.normalStar += farm3.star;
-  if (rows && runs.normalStar > 0.5) bossRows.unshift({ name: QUANAH_BOSS_FIGURES.normalStar.name, have: `${ticketsText("normalStar")} · ${BOX_ITEMS.length - box.items.length} / ${BOX_ITEMS.length} Pitched · ~${fmt(runs.normalStar)} runs`, hours: runH(runs.normalStar, "normalStar") });
+  add({ crystals: need3.crystals, gold: farm3.gold, silver: farm3.silver, grindstones: grind, mapae: need3.mapae, hexa: p.hexa.hecateFrags });
+  // the Silver the stage's other Silver runs take (the Dawn pieces', the spares'): it comes first of what's on hand
+  const silverRuns = QUANAH_BOSSES.reduce((a, b) => a + (QUANAH_BOSS_FIGURES[b].ticket === "Silver" ? runs[b] * s.bosses[b].tickets : 0), 0);
+  const silver = silverRuns - boxSilver;
+  if (rows && runs.normalStar > 0.5) {
+    const then = laterRuns > 0.5 ? `, then own bosses ~${fmt(laterRuns)} runs` : "";
+    bossRows.unshift({ name: QUANAH_BOSS_FIGURES.normalStar.name, have: `${ticketsText("normalStar")} · ${BOX_ITEMS.length - box.items.length} / ${BOX_ITEMS.length} Pitched · ~${fmt(runs.normalStar)} runs${then}`, hours: sumOf([runH(runs.normalStar, "normalStar"), laterRuns > 0.5 ? laterH : 0]) });
+  }
   const boss3 = dawnUnknown ? sumOf([null, bossH(runs)]) : bossH(runs);
   const up3 = upgrading(3);
   const given = (r: Runs, what: "crystals" | "mapae") => QUANAH_BOSSES.reduce((a, b) => a + r[b] * (s.bosses[b][what] ?? 0), 0);
@@ -451,13 +491,13 @@ function work(p: PlanInput, d: Draw, rnd: (() => number) | null, box: BoxPlan, d
         hours: farm3.H,
         rows: rows
           ? [
-              { name: "Quanah Crystals", have: need3.crystals === null ? "—" : of(stock.crystals + given(runs, "crystals"), need3.crystals), hours: farm3.hours.crystals },
-              { name: "Gold tickets", have: of(stock.gold, farm3.gold), hours: farm3.hours.gold },
-              { name: "Silver tickets", have: of(stock.silver, farm3.silver), hours: farm3.hours.silver },
-              { name: "Grindstones", have: of(stock.grindstones, grind), hours: farm3.hours.grindstones },
+              { name: "Quanah Crystals", ...hand("crystals", given(runs, "crystals")), hours: farm3.hours.crystals },
+              { name: "Gold tickets", ...hand("gold"), hours: farm3.hours.gold },
+              { name: "Silver tickets", ...hand("silver"), hours: farm3.hours.silver },
+              { name: "Grindstones", ...hand("grindstones"), hours: farm3.hours.grindstones },
               { name: "Level", have: `${Math.max(281, Math.min(p.level, 285))} / 285`, hours: farm3.hours.exp },
-              { name: "Sol Hecate", have: of(p.hexa.hecate, 20), hours: farm3.hours.hexa, from: "hexa" as const },
-              { name: "Mapae Fragments", have: need3.mapae === null ? "—" : of(stock.mapae, need3.mapae), ...(farm3.hours.mapae === 0 ? { hours: 0, along: true as const } : { hours: farm3.hours.mapae }) },
+              { name: "Sol Hecate", ...hand("hexa", 0, " frags", `Lv. ${p.hexa.hecate} / 20 · `), hours: farm3.hours.hexa, from: "hexa" as const },
+              { name: "Mapae Fragments", ...hand("mapae", given(runs, "mapae")), ...(farm3.hours.mapae === 0 ? { hours: 0, along: true as const } : { hours: farm3.hours.mapae }) },
             ]
           : [],
       },
@@ -465,7 +505,7 @@ function work(p: PlanInput, d: Draw, rnd: (() => number) | null, box: BoxPlan, d
       up3,
     ],
   };
-  move(sure(Object.values(farm3.hours)), adv, {
+  use({
     crystals: (need3.crystals ?? 0) - given(runs, "crystals"),
     gold: farm3.gold,
     silver: farm3.silver,
@@ -486,6 +526,7 @@ function work(p: PlanInput, d: Draw, rnd: (() => number) | null, box: BoxPlan, d
   const farm4 = farming(need4, stock, runs4, s, g.field);
   const spareStar = runs4.normalStar;
   runs4.normalStar += farm4.star;
+  add({ crystals: need4.crystals, gold: farm4.gold, mapae: need4.mapae, hexa: p.hexa.restFrags });
   const boss4 = bossH(runs4);
   if (rows) {
     if (prime && target) rows4.push({ name: "Double prime the Mapae", have: `/ ${fmt(target.to)} Mapae Frags used · ${ticketsText("normalStar")} · ~${fmt(farm4.star)} runs`, hours: runH(farm4.star, "normalStar"), typed: "mapaeUsed", target: target.at });
@@ -494,7 +535,7 @@ function work(p: PlanInput, d: Draw, rnd: (() => number) | null, box: BoxPlan, d
     if (runs4.extremeKalos > 0.5) rows4.push({ name: QUANAH_BOSS_FIGURES.extremeKalos.name, have: `${ticketsText("extremeKalos")} · Eternal spares · ~${fmt(runs4.extremeKalos)} runs`, hours: runH(runs4.extremeKalos, "extremeKalos") });
   }
   const up4 = upgrading(4);
-  // (farming gives HEXA fragments too, and stage 2 and 3 left some)
+  // (stage 4's own farming gives HEXA fragments too; and what's on hand that stages 2 and 3 didn't use)
   const rest = Math.max(0, p.hexa.restFrags - stock.hexa - sure(Object.values(farm4.hours)) * (adv.hexa ?? 0));
   const hexaH = div(rest, s.rates.fragSim.hexa);
   const s4 = {
@@ -508,18 +549,18 @@ function work(p: PlanInput, d: Draw, rnd: (() => number) | null, box: BoxPlan, d
         hours: farm4.H,
         rows: rows
           ? [
-              { name: "Quanah Crystals", have: need4.crystals === null ? "—" : of(stock.crystals + given(runs4, "crystals"), need4.crystals), hours: farm4.hours.crystals },
-              { name: "Gold tickets", have: of(stock.gold, farm4.gold), hours: farm4.hours.gold },
-              ...(farm4.hours.mapae === 0 ? [] : [{ name: "Mapae Fragments", have: need4.mapae === null ? "—" : of(stock.mapae, need4.mapae), hours: farm4.hours.mapae }]),
+              { name: "Quanah Crystals", ...hand("crystals", given(runs4, "crystals")), hours: farm4.hours.crystals },
+              { name: "Gold tickets", ...hand("gold"), hours: farm4.hours.gold },
+              ...(farm4.hours.mapae === 0 ? [] : [{ name: "Mapae Fragments", ...hand("mapae", given(runs4, "mapae")), hours: farm4.hours.mapae }]),
             ]
           : [],
       },
       { activity: "Bossing" as const, where: "", hours: boss4, rows: rows4 },
-      { activity: "Battlesim" as const, where: "Fragment-focused Battlesim", hours: hexaH, rows: rows ? [{ name: "HEXA to the wanted levels", have: `${of(p.hexa.restFrags - rest, p.hexa.restFrags)} fragments`, hours: hexaH, from: "hexa" as const }] : [] },
+      { activity: "Battlesim" as const, where: "Fragment-focused Battlesim", hours: hexaH, rows: rows ? [{ name: "HEXA to the wanted levels", ...hand("hexa", 0, " fragments"), hours: hexaH, from: "hexa" as const }] : [] },
       up4,
     ],
   };
-  return { sections: [s1, s2, s3, s4], upgrades };
+  return { sections: [s1, s2, s3, s4], upgrades, silver };
 }
 
 // The boss each Dawn piece's extra runs go to: the fastest for the whole plan (the owner: a Gold boss against a Silver
@@ -553,8 +594,18 @@ function pickDawn(p: PlanInput, box: BoxPlan): DawnPick {
 }
 
 const missingOf = (p: PlanInput) => BOX_ITEMS.map(([k]) => k).filter((k) => p.items[k] && !p.items[k]!.have && p.items[k]!.copies < 1);
+// The Pitched items' way (v6.2.2): Normal Malefic Star first while the Mapae's double prime isn't done, an item's own boss
+// once the Silver on hand covers them (what the stage's other Silver runs take set aside first: worked out once, from a
+// plan with Star for them all, which runs no fewer of those).
 const prepared = (p: PlanInput) => {
-  const box = boxPlan(missingOf(p), p.settings, p.progress.field);
+  const missing = missingOf(p);
+  const starFirst = !p.items.mapae?.double;
+  const onHand = p.progress.silver;
+  let box = boxPlan(missing, p.settings, p.progress.field, { starFirst, silver: onHand });
+  if (starFirst && missing.length > 0) {
+    const other = work(p, MEAN, null, boxPlan(missing, p.settings, p.progress.field, { starFirst, silver: -1 }), pickDawn(p, box), false).silver;
+    if (other > 0) box = boxPlan(missing, p.settings, p.progress.field, { starFirst, silver: Math.max(0, onHand - other) });
+  }
   return { box, dawn: pickDawn(p, box) };
 };
 // The plan: each stage's averages, and the 90% from `runs` simulated players (seeded, so the page shows the same

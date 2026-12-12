@@ -1073,7 +1073,6 @@ select { font: inherit; color: var(--text); padding: 4px 6px; border: var(--bord
 .q-pot label { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: center; font-size: 13px; }
 .q-pot select { width: 100%; min-width: 0; }
 .q-flames { min-width: 0; }
-.q-unconf { color: var(--warning); font-size: 11px; }
 @media (max-width: 900px) { .q-ed-grid { grid-template-columns: 1fr; } }
 .q-table .link-btn { color: var(--text); text-decoration: none; font: inherit; text-align: left; }
 
@@ -1103,6 +1102,8 @@ select { font: inherit; color: var(--text); padding: 4px 6px; border: var(--bord
 .p-nav button[aria-pressed="true"] { border-color: var(--accent); background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface); } /* (over the solid box: the tint alone is see-through) */
 .p-nav .t { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
 .p-nav .tick { color: var(--good); }
+.a-row .tick { color: var(--good); }
+.a-row .a-boss { font-style: italic; }
 .p-h2 { margin: 0 0 8px; font-size: 1.05em; }
 .p-dim { display: grid; gap: 6px; font-size: 13px; }
 .p-dim label { display: grid; grid-template-columns: minmax(100px, 1fr) 50px 26px 44px; gap: 8px; align-items: center; }

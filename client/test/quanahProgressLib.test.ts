@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hoursAt, readyFrags } from "../src/lib/hexa";
-import { daysLeft, doneShare, finish, hoursText, paceText, pctText, percentileText, stretches, timeText } from "../src/lib/quanahProgress";
+import { bossText, daysLeft, doneShare, finish, hoursText, paceText, pctText, percentileText, stretches, timeText } from "../src/lib/quanahProgress";
 import { expText, minutesText, parseExp, parseMinutes, readBox, scoresText } from "../src/lib/quanahSettings";
 
 // The Quanah pages' display logic (v6.1.0).
@@ -14,6 +14,14 @@ describe("hoursText", () => {
   });
   it("timeText: minutes under an hour (v6.2.0), at least one when there's something to do", () => {
     expect([0.2, 0.001, 0.996, 1.25, 0, null, "never" as const].map(timeText)).toEqual(["12 min", "1 min", "1.0 h", "1.3 h", "0 h", "—", "never"]);
+  });
+});
+
+describe("bossText (v6.2.2): what a stage's boss runs drop of a line's need", () => {
+  it("rounded, with commas; nothing when they drop none (under half of one)", () => {
+    expect(bossText(12_499.6)).toBe("from bosses ~12,500");
+    expect(bossText(0.4)).toBe("");
+    expect(bossText(undefined)).toBe("");
   });
 });
 

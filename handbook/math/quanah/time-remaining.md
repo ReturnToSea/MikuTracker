@@ -1,6 +1,6 @@
 # Time remaining
 
-How the [Progress](../../features/quanah/progress.md) page turns your Quanah character, its gear, its HEXA and the [Settings](../../features/quanah/settings.md) into hours: a section at a time, a block at a time, with what each section has spare handed on to the next. It also covers % complete, the days left and the "—" and "never" marks.
+How the [Progress](../../features/quanah/progress.md) page turns your Quanah character, its gear, its HEXA and the [Settings](../../features/quanah/settings.md) into hours: a section at a time, a block at a time, counting only what's on hand. It also covers % complete, the days left and the "—" and "never" marks.
 
 ## Sections, blocks and needs
 
@@ -11,7 +11,7 @@ The plan has four sections, done one after another. Each section has up to four 
 - **A section's hours are its blocks added.** You farm, then run bosses, then upgrade.
 - **The whole plan's hours are the sections added.**
 
-For a Farming block with needs $n_i$ and rates $r_i$ (per hour, from Settings), where the boss drops are the planned runs' Crystals and Mapae Fragments (0 for the rest):
+For a Farming block with needs $n_i$ and rates $r_i$ (per hour, from Settings), where "on hand" is what the sections before leave of it and the boss drops are this section's planned runs' Crystals and Mapae Fragments (0 for the rest):
 
 $$
 \text{farming hours} = \max_i \frac{n_i - \text{on hand}_i - \text{boss drops}_i}{r_i}
@@ -40,24 +40,27 @@ From 281 to 285 the plan uses the **EXP table** instead: the EXP still needed (l
 
 ### Sol Janus, Sol Hecate and the rest of the HEXA
 
-- **Sol Janus** (section 2) and **Sol Hecate** (section 3) are goals **by level**: the fragments of the levels left to 20, whatever you own. People level them early, to farm.
-- **The rest of the HEXA** (section 4) is everything the HEXA tab counts, less those two's levels up to the level wanted on the HEXA tab (at most 20), less the fragments you own. Sol Janus's levels past 20 count only when Count Sol Janus is ticked there.
+- **Sol Janus** (section 2) and **Sol Hecate** (section 3) are goals **by level**: the fragments of the levels left to 20. People level them early, to farm.
+- **The rest of the HEXA** (section 4) is everything the HEXA tab counts, less those two's levels up to the level wanted on the HEXA tab (at most 20). Sol Janus's levels past 20 count only when Count Sol Janus is ticked there.
+- **The fragments you own** go to Sol Janus first, then Sol Hecate, then the rest, like anything else on hand (below).
 
-## What carries over
+## Only what's on hand
 
-What a section has spare goes on to the next:
-
-- **what's on hand** (typed under the box at the top);
-- **what farming gives while you're there for something else**: each section's farming hours (Proving Fields, leveling Battlesim, the field) also give Crystals, tickets, Mapae and HEXA fragments, at the rates typed;
-- **what the planned boss runs drop**: each boss's Crystals and Mapae Fragments a run.
-
-After each section the stock moves by what its hours gave, less what it used, never below 0:
+Each resource (Crystals, Gold and Silver tickets, Grindstones, Mapae and HEXA fragments) counts **only what's on hand**: what you typed, or the HEXA tab's fragments owned. Each section uses what it needs of it, and **what the sections before don't use goes on to the next**, never below 0:
 
 $$
-\text{stock}_{\text{next}} = \max\big(0,\ \text{stock} + \text{hours} \times \text{rate} - \text{used}\big)
+\text{on hand}_{\text{next}} = \max\big(0,\ \text{on hand} - (\text{need} - \text{boss drops})\big)
 $$
 
-The hours used here are the section's longest farming need that is sure to be done (one that isn't known, or never ends, is left out).
+**Nothing a section farms is counted ahead.** Section 3's farming for Lv. 285 gives more Crystals than section 3 needs, but section 4 doesn't count them until you type them as on hand. So section 4 and the total read high until you play (on a fresh start, about 23 h of HEXA and 50 h of Crystals), and the plan never promises time you won't spend. Within a section, everything farmed at once still counts (the formula above), and so do its own boss runs' drops.
+
+**A resource's line** on Progress is on hand over **everything needed up to the end of that section** (each section's need added, from your gear as it is now; a section whose goals are reached needs 0):
+
+$$
+\text{line} = \text{on hand}\ /\ \sum_{\text{sections so far}} \text{need}
+$$
+
+with **"from bosses ~X"** after it (that section's boss drops, which come off its hours, not off the need shown) and **✓** when that sum is 0. For example, 100,000 Crystals on hand, section 2 needing 60,000, section 3 394,245 and section 4 2,369,685: "100,000 / 60,000", "100,000 / 454,245", "100,000 / 2,823,930". Section 3 farms 354,245 (the 40,000 section 2 leaves come off), section 4 all of its 2,369,685.
 
 ## % complete, days left and hours a day
 

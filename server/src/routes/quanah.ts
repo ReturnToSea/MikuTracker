@@ -28,7 +28,7 @@ quanahRouter.delete("/character", async (_req, res) => {
 
 quanahRouter.get("/items/:key/options", async (req, res) => {
   const q = quanahOptionsQuery.parse(req.query);
-  res.json(await quanahItemOptions(currentOwner(res), req.params.key, q.level, q.att));
+  res.json(await quanahItemOptions(currentOwner(res), req.params.key, q.att));
 });
 quanahRouter.get("/items/:key/star-force", async (req, res) => {
   const q = quanahStarQuery.parse(req.query);

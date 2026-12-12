@@ -1,12 +1,12 @@
 import { type QuanahCharacterInput, type QuanahItemInput, quanahItemInput, STAT_VALUE_DEFAULTS } from "@miku/shared";
 import { bestFlameScore, flameScore, flameWeights } from "../calc/flames";
 import { type FlameRow, flameGrid } from "../calc/gearDetails";
-import { allQuanahItems, buildCount, countLines, hasSpares, isDoublePrime, type LineCount, type LineRule, type QuanahDef, quanahCatalog, takesBossMax, type TopLines, usualModes } from "../calc/quanah";
+import { allQuanahItems, buildCount, countLines, hasSpares, isDoublePrime, type LineCount, type LineRule, PICK_RANKS, type Picks, type QuanahDef, quanahCatalog, quanahPicks, takesBossMax, type TopLines, usualModes } from "../calc/quanah";
 import { db } from "../db";
 import { branchesOf } from "../gameFigures/gear";
 import { jobStats } from "../gameFigures/jobStats";
 import { nearestLine, potentialOptions } from "../gameFigures/potential";
-import { LIBAE_PIECES, MAPAE, QUANAH_ENDS, type QuanahBuild } from "../gameFigures/quanah";
+import { LIBAE_PIECES, QUANAH_ENDS, type QuanahBuild } from "../gameFigures/quanah";
 import { HttpError } from "../http";
 import { iconFiles } from "./icons";
 import { parseSaved } from "./saved";
@@ -28,8 +28,6 @@ export interface QuanahItemView {
   potential: boolean; // it can have potential
   rule: LineRule;
   ring: boolean;
-  levelBox: boolean;
-  levelConfirmed: boolean; // the Mapae's level: false until checked in game
   attBox: boolean;
   bossBox: boolean; // a secondary: how many of its double prime's lines can be Boss Damage % (v6.2.0; an emblem can't roll it)
   modes: number[]; // how it's starred from 15★ to 21★: its own picks, or its kind's usual way (v6.2.0)
@@ -67,12 +65,21 @@ export function topLines(def: Pick<QuanahDef, "potential" | "level">): TopLines 
 }
 
 // What's saved, as it's shown and counted: a potential line the item can no longer roll (its level or
-// the tables changed) reads as the nearest line it can, as on the normal Gear pages.
-function readItem(def: QuanahDef, v: QuanahItemInput): QuanahItemInput {
+// the tables changed) reads as the nearest line it can, as on the normal Gear pages. Since v6.2.2 (the owner) only the
+// picker's lines and ranks are read: a line it doesn't offer is an empty one, an Epic or Rare potential none (so its
+// rank-ups count from Rare); they're cleared when the item is next saved.
+function readItem(def: QuanahDef, v: QuanahItemInput, job: string): QuanahItemInput {
   const p = v.potential;
-  const options = p && def.potential ? potentialOptions(def.potential, def.level)[p.rank] : undefined;
+  if (p && !(PICK_RANKS as readonly string[]).includes(p.rank)) return { ...v, potential: null };
+  const all = def.potential ? potentialOptions(def.potential, def.level) : undefined;
+  const options = p && all?.[p.rank];
   if (!p || !options) return v;
-  return { ...v, potential: { ...p, lines: p.lines.map((l, i) => (l === null ? null : (nearestLine(l, options[i]!.map((o) => o.line)) ?? l))) } };
+  const picks = quanahPicks(def.rule, job, all)[p.rank as keyof Picks]!;
+  const read = (l: string | null, i: number) => {
+    const near = l === null ? null : (nearestLine(l, options[i]!.map((o) => o.line)) ?? l);
+    return near !== null && picks[i]!.includes(near) ? near : null;
+  };
+  return { ...v, potential: { ...p, lines: p.lines.map(read) } };
 }
 
 export async function quanahBoard(ownerId: string): Promise<QuanahBoard> {
@@ -88,7 +95,7 @@ export async function quanahBoard(ownerId: string): Promise<QuanahBoard> {
       key: g.key,
       title: g.title,
       items: g.items.map((def): QuanahItemView => {
-        const v = readItem(def, saved[def.key] ?? BLANK);
+        const v = readItem(def, saved[def.key] ?? BLANK, c.job);
         const grid = flameGrid(def.di);
         const weights = stats && grid.length ? flameWeights(stats, STAT_VALUE_DEFAULTS, def.di.slot === "weapon") : null;
         return {
@@ -102,8 +109,6 @@ export async function quanahBoard(ownerId: string): Promise<QuanahBoard> {
           potential: def.potential !== null,
           rule: def.rule,
           ring: def.ring,
-          levelBox: def.levelBox,
-          levelConfirmed: !def.levelBox || MAPAE.levelConfirmed,
           attBox: def.attBox,
           bossBox: takesBossMax(def),
           modes: v.modes ?? usualModes(def.key),
@@ -153,27 +158,30 @@ async function itemFor(ownerId: string, key: string, typed: Partial<QuanahItemIn
   const c = await character(ownerId);
   if (!c) throw new HttpError(404, "Make your Quanah character first");
   const saved = await savedItems(ownerId);
-  // (a level or attack being typed in place of the saved one; not given: the saved one)
+  // (an attack being typed in place of the saved one; not given: the saved one)
   const given = Object.fromEntries(Object.entries(typed).filter(([, v]) => v !== undefined));
   const def = allQuanahItems(c.job, { ...saved, [key]: { ...saved[key], ...given } as QuanahItemInput }).find((d) => d.key === key);
   if (!def) throw new HttpError(404, "Unknown item");
   return { def, job: c.job };
 }
 
-// What can be set on an item: its star range, its flame grid, its potential lines per rank.
+// What can be set on an item: its star range, its flame grid, its potential lines per rank, and the picker's (v6.2.2: the
+// ranks and lines it offers, in its order; null: no potential).
 export interface QuanahItemOptions {
   starMax: number;
   flames: FlameRow[];
   potential: Partial<Record<string, { line: string; chance: number }[][]>> | null;
+  picks: Picks | null;
 }
-export async function quanahItemOptions(ownerId: string, key: string, level?: number, att?: number): Promise<QuanahItemOptions> {
-  const { def } = await itemFor(ownerId, key, { level, att });
-  return { starMax: def.starMax, flames: flameGrid(def.di), potential: def.potential ? potentialOptions(def.potential, def.level) : null };
+export async function quanahItemOptions(ownerId: string, key: string, att?: number): Promise<QuanahItemOptions> {
+  const { def, job } = await itemFor(ownerId, key, { att });
+  const potential = def.potential ? potentialOptions(def.potential, def.level) : null;
+  return { starMax: def.starMax, flames: flameGrid(def.di), potential, picks: potential ? quanahPicks(def.rule, job, potential) : null };
 }
 
 // Saves an item, each value checked against what the item can have.
 export async function saveQuanahItem(ownerId: string, key: string, input: QuanahItemInput) {
-  const { def } = await itemFor(ownerId, key, { level: input.level, att: input.att });
+  const { def } = await itemFor(ownerId, key, { att: input.att });
   if (input.stars > def.starMax) throw new HttpError(400, def.starMax === 0 ? "This item takes no stars in Quanah" : `Stars go up to ${def.starMax} on this item`);
   const grid = flameGrid(def.di);
   for (const [stat, tier] of Object.entries(input.flames)) {
@@ -192,7 +200,8 @@ export async function saveQuanahItem(ownerId: string, key: string, input: Quanah
   if (input.bossMax !== undefined && !takesBossMax(def)) throw new HttpError(400, "Only a secondary's double prime can have Boss Damage % lines");
   if (input.ring !== undefined && !def.ring) throw new HttpError(400, "Only the rings have a level here");
   if (def.ring && (input.stars > 0 || input.potential || Object.keys(input.flames).length > 0)) throw new HttpError(400, "The rings take only a level here");
-  if (input.level !== undefined && !def.levelBox) throw new HttpError(400, "Only the Inspector's Mapae's level can be typed");
+  // (the Mapae's level was typed until v6.2.2: it's Lv. 160)
+  if (input.level !== undefined) throw new HttpError(400, "An item's level can't be typed");
   if (input.att !== undefined && !def.attBox) throw new HttpError(400, "Only Libae's weapon's attack can be typed");
   // (what was typed here before v6.2.0 is kept: Progress's 18 / 18 and jewels start from it until they're typed)
   const old = (await savedItems(ownerId))[key];

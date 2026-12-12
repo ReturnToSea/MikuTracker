@@ -5,7 +5,7 @@ import { useQuanah, useQuanahProgress, useSaveQuanahCharacter, useSaveQuanahProg
 import type { Hours, QuanahBoard, QuanahProgressBoard } from "../api/types";
 import { Box } from "../components/QuanahBox";
 import { costText, countText } from "../lib/quanah";
-import { daysLeft, doneShare, drawn, finish, hoursText, leftText, paceText, pctText, percentileText, stretches, timeText } from "../lib/quanahProgress";
+import { bossText, daysLeft, doneShare, drawn, finish, hoursText, leftText, paceText, pctText, percentileText, stretches, timeText } from "../lib/quanahProgress";
 
 // Event World Quanah's Progress page (v6.1.0; v6.2.0: layout 2 of tempdata/v62/mockups/): % complete and the hours left,
 // the time left in the event, the level and what's on hand typed under it, the bar with a tick per section; the sections
@@ -196,6 +196,8 @@ function Line({ r, longest, p, onSave }: { r: Row; longest: boolean; p: QuanahPr
       <span>{r.from ? <Link to={LINK[r.from]}>{r.name}</Link> : r.name}</span>
       <span className="muted">
         {t && <Box value={p[t.key]} label={t.label} rule={{ max: t.max, whole: true }} onCommit={(v) => onSave((p) => ({ ...p, [t.key]: v! }))} />} {r.have}
+        {r.done && <span className="tick"> ✓</span>}
+        {bossText(r.bosses) && <span className="a-boss"> · {bossText(r.bosses)}</span>}
       </span>
       <span className="h">
         {r.along ? "" : hoursText(r.hours)}

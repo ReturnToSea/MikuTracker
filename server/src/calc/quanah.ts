@@ -1,4 +1,4 @@
-import { QUANAH_MODE_FROM, QUANAH_SAFEST, QUANAH_SF_STARS, type QuanahItemInput } from "@miku/shared";
+import { QUANAH_MODE_FROM, QUANAH_PICK_RANKS, QUANAH_SAFEST, QUANAH_SF_STARS, type QuanahItemInput } from "@miku/shared";
 import { branchesOf, FLAME_KINDS, fits, type GearItem, gearFile, itemKey } from "../gameFigures/gear";
 import { jobStats } from "../gameFigures/jobStats";
 import { PITCHED_ITEMS } from "../gameFigures/pitched";
@@ -11,9 +11,10 @@ import { versionFor } from "./pitched";
 
 // How an item's potential lines are counted (the owner, 2026-12-09): "stat" for armor and accessories
 // (the class's main stat %, prime at the Legendary value; all stats % at the Legendary value, not
-// prime), "hat" the same plus skill cooldown lines (prime), "wse" for the weapon, secondary and emblem (ATT %,
-// Magic ATT % for mages, and Boss Damage %, mixed: the owner, v6.2.0; prime at the Legendary value).
-export type LineRule = "stat" | "hat" | "wse";
+// prime), "hat" the same plus skill cooldown lines (prime), "gloves" the same plus Crit Damage %, the only prime line on
+// gloves (v6.2.2, the owner: 8% Crit Damage is worth ~30% of the main stat), "wse" for the weapon, secondary and emblem
+// (ATT %, Magic ATT % for mages, and Boss Damage %, mixed: the owner, v6.2.0; prime at the Legendary value).
+export type LineRule = "stat" | "hat" | "gloves" | "wse";
 
 export interface QuanahDef {
   key: string;
@@ -26,7 +27,6 @@ export interface QuanahDef {
   potential: string | null; // the kind of item its lines are (null: no potential)
   rule: LineRule;
   ring: boolean; // a ring: just its level
-  levelBox: boolean; // the Mapae: its item level is typed
   attBox: boolean; // the Libae weapon: its own attack is typed (for its attack flames)
 }
 export interface QuanahGroup {
@@ -39,6 +39,9 @@ export interface QuanahSection {
   title: string;
   groups: QuanahGroup[];
 }
+
+// The rule an armor or accessory slot's lines are counted by.
+const ruleOf = (slot: string): LineRule => (slot === "hat" ? "hat" : slot === "gloves" ? "gloves" : "stat");
 
 // A gear-list item as a Quanah item: its own figures, its stars capped at what can leave Quanah (22).
 function fromGear(item: GearItem, key: string, starMax = Math.min(item.starMax ?? 0, LEAVING_STAR_MAX)): QuanahDef {
@@ -53,10 +56,9 @@ function fromGear(item: GearItem, key: string, starMax = Math.min(item.starMax ?
     starMax,
     di: { slot: item.slot, level: item.level ?? 0, stats: item.stats ?? {}, classStats: classStatsOf(branches), starMin: 0, starMax, flames: item.flames ?? null, type: item.type },
     potential: item.potential ?? null,
-    rule: item.slot === "hat" ? "hat" : "stat",
+    rule: ruleOf(item.slot),
     ring: false,
-    levelBox: false,
-    attBox: false,
+        attBox: false,
   };
 }
 
@@ -64,7 +66,7 @@ function fromGear(item: GearItem, key: string, starMax = Math.min(item.starMax ?
 // emblem, the Pitched items, the Dawn set when shown, the Mapae, the rings) and Post Quanah (the
 // Eternal pieces, or Eternal hat, top, bottom, shoulder and Arcane gloves, cape, shoes; a weapon for
 // after the leap). An item the gear list has none of for the class (Zero's Arcane weapon) is left out.
-export function quanahCatalog(job: string, show: { arcane: boolean; dawn: boolean }, typed: Record<string, Pick<QuanahItemInput, "level" | "att">> = {}): QuanahSection[] {
+export function quanahCatalog(job: string, show: { arcane: boolean; dawn: boolean }, typed: Record<string, Pick<QuanahItemInput, "att">> = {}): QuanahSection[] {
   const { items } = gearFile();
   const branches = branchesOf(job);
   const stats = jobStats(job, branches);
@@ -74,7 +76,7 @@ export function quanahCatalog(job: string, show: { arcane: boolean; dawn: boolea
   const libae = LIBAE_PIECES.map((p): QuanahDef => {
     const att = typed[p.key]?.att ?? 0;
     const di: DetailItem = { slot: p.slot, level: LIBAE_LEVEL, stats: p.slot === "weapon" ? (stats?.magic ? { matt: att } : { att }) : {}, classStats: classStatsOf(branches ?? null), starMin: 0, starMax: LIBAE_STAR_MAX, flames: FLAME_KINDS.has(p.slot) ? "boss" : null };
-    return { key: p.key, name: `Libae's Supercharged ${p.name}`, icon: null, letter: p.letter, level: LIBAE_LEVEL, starMax: LIBAE_STAR_MAX, di, potential: p.slot, rule: p.slot === "weapon" ? "wse" : p.slot === "hat" ? "hat" : "stat", ring: false, levelBox: false, attBox: p.slot === "weapon" };
+    return { key: p.key, name: `Libae's Supercharged ${p.name}`, icon: null, letter: p.letter, level: LIBAE_LEVEL, starMax: LIBAE_STAR_MAX, di, potential: p.slot, rule: p.slot === "weapon" ? "wse" : ruleOf(p.slot), ring: false, attBox: p.slot === "weapon" };
   });
 
   const wse: QuanahDef[] = [];
@@ -93,8 +95,7 @@ export function quanahCatalog(job: string, show: { arcane: boolean; dawn: boolea
       potential: "emblem",
       rule: "wse",
         ring: false,
-      levelBox: false,
-      attBox: false,
+            attBox: false,
     });
   }
 
@@ -110,9 +111,9 @@ export function quanahCatalog(job: string, show: { arcane: boolean; dawn: boolea
     const g = items.find((i) => i.name === name);
     return g ? [fromGear(g, `dawn-${g.id}`)] : [];
   });
-  const mapaeLevel = typed[MAPAE.key]?.level ?? MAPAE.level;
-  const mapae: QuanahDef = { key: MAPAE.key, name: MAPAE.name, icon: null, letter: MAPAE.letter, level: mapaeLevel, starMax: MAPAE.starMax, di: { slot: "badge", level: mapaeLevel, stats: {}, classStats: classStatsOf(branches ?? null), starMin: 0, starMax: MAPAE.starMax, flames: null }, potential: MAPAE.potentialAs, rule: "stat", ring: false, levelBox: true, attBox: false };
-  const rings = QUANAH_RINGS.map((r): QuanahDef => ({ key: r.key, name: r.name, icon: r.icon, letter: null, level: 110, starMax: 0, di: { slot: "ring", level: 110, stats: {}, classStats: [], starMin: 0, starMax: 0, flames: null }, potential: null, rule: "stat", ring: true, levelBox: false, attBox: false }));
+  // (its level is fixed since v6.2.2: one typed before is ignored)
+  const mapae: QuanahDef = { key: MAPAE.key, name: MAPAE.name, icon: null, letter: MAPAE.letter, level: MAPAE.level, starMax: MAPAE.starMax, di: { slot: "badge", level: MAPAE.level, stats: {}, classStats: classStatsOf(branches ?? null), starMin: 0, starMax: MAPAE.starMax, flames: null }, potential: MAPAE.potentialAs, rule: "stat", ring: false, attBox: false };
+  const rings = QUANAH_RINGS.map((r): QuanahDef => ({ key: r.key, name: r.name, icon: r.icon, letter: null, level: 110, starMax: 0, di: { slot: "ring", level: 110, stats: {}, classStats: [], starMin: 0, starMax: 0, flames: null }, potential: null, rule: "stat", ring: true, attBox: false }));
 
   const ARMOR = ["hat", "top", "bottom", "shoulder", "gloves", "cape", "shoes"];
   const setPiece = (set: string, slot: string) => items.find((i) => i.set === set && i.slot === slot && mine(i));
@@ -157,7 +158,7 @@ export function quanahCatalog(job: string, show: { arcane: boolean; dawn: boolea
 // Every item a class can have, whatever the buttons show (the Dawn and Arcane items, and the Eternal
 // gloves, cape and shoes Arcane replaces): what an item's key is looked up in, so a button never loses
 // what's typed.
-export function allQuanahItems(job: string, typed: Record<string, Pick<QuanahItemInput, "level" | "att">> = {}): QuanahDef[] {
+export function allQuanahItems(job: string, typed: Record<string, Pick<QuanahItemInput, "att">> = {}): QuanahDef[] {
   const shown = quanahCatalog(job, { arcane: true, dawn: true }, typed).flatMap((s) => s.groups.flatMap((g) => g.items));
   const eternal = quanahCatalog(job, { arcane: false, dawn: false }, typed)[1]!.groups[0]!.items;
   return [...shown, ...eternal.filter((e) => !shown.some((d) => d.key === e.key))];
@@ -166,7 +167,7 @@ export function allQuanahItems(job: string, typed: Record<string, Pick<QuanahIte
 // ── what's counted ────────────────────────────────────────────────────────────────────────────
 
 // A potential line as a stat and a value ("LUK +13%" → LUK, 13); null for any other line.
-const PCT = /^(STR|DEX|INT|LUK|Max HP|All Stats|ATT|Magic ATT|Boss Damage) \+(\d+)%$/;
+const PCT = /^(STR|DEX|INT|LUK|Max HP|All Stats|ATT|Magic ATT|Boss Damage|Critical Damage) \+(\d+)%$/;
 const COOLDOWN = /^Skill Cooldown -\d+ sec$/;
 
 export interface LineCount {
@@ -197,9 +198,14 @@ export function countLines(rule: LineRule, lines: (string | null)[], job: string
       }
       continue;
     }
-    if (m && main.has(m[1]!)) {
+    if (rule === "gloves" && m?.[1] === "Critical Damage") {
+      // the gloves' prime line (it rolls only at the Legendary value)
       n += 1;
-      if (top) prime += 1;
+      prime += 1;
+    } else if (m && main.has(m[1]!)) {
+      n += 1;
+      // (on gloves only Crit Damage is prime: v6.2.2, the owner)
+      if (top && rule !== "gloves") prime += 1;
     } else if (m?.[1] === "All Stats" && top && !stats?.hpMain) n += 1;
     else if (rule === "hat" && COOLDOWN.test(line)) {
       // a hat's cooldown lines are prime, −1 s and −2 s alike (the owner: −1 s is usually not wanted, but
@@ -214,12 +220,45 @@ export function countLines(rule: LineRule, lines: (string | null)[], job: string
 // Double prime (v6.1.1, the owner): all three lines right, at least two of them prime. All stats % doesn't count here
 // (with it, two primes and it are worth no more than one prime and two others), though it does toward 3L.
 // On a weapon, secondary or emblem at most `bossMax` of the lines can be Boss Damage % (v6.2.0: 0, ATT % only, to start).
+// Gloves' (v6.2.2, the owner): two Crit Damage lines, the third anything.
 const ALL_STATS = /^All Stats /;
 export const isBoss = (line: string): boolean => /^Boss Damage \+\d+%$/.test(line);
 export const countsForDouble = (line: string): boolean => !ALL_STATS.test(line);
 export function isDoublePrime(rule: LineRule, lines: (string | null)[], job: string, top: TopLines, bossMax = 0): boolean {
+  if (rule === "gloves") return countLines(rule, lines, job, top).prime >= 2;
   const c = countLines(rule, lines.filter((l) => l !== null && countsForDouble(l)), job, top);
   return c.lines === 3 && c.prime >= 2 && lines.filter((l) => l !== null && isBoss(l)).length <= bossMax;
+}
+
+// ── the Quanah Gear tab's potential picker (v6.2.2, the owner): only the lines that matter ──
+// For an item, the lines its picker offers on each line at Unique and Legendary (Epic and Rare aren't offered), from what
+// the item can roll there: the class's main stat % (Xenon STR, DEX, LUK; Demon Avenger HP %) and all stats % (not Demon
+// Avenger) on armor and accessories, a hat's cooldown lines too, the gloves' Crit Damage %; ATT % (Magic ATT % for mages),
+// Boss Damage % and IED % on the weapon, secondary and emblem (IED never counts: it's there so the item can be typed as it
+// is). Each stat's lines together, the higher value first, the stats in that order. Any other line is the empty one.
+export const PICK_RANKS = QUANAH_PICK_RANKS;
+export type PickRank = (typeof PICK_RANKS)[number];
+export type Picks = Partial<Record<PickRank, string[][]>>;
+const valueOf = (line: string) => Number(/(\d+)/.exec(line)?.[1] ?? 0);
+export function quanahPicks(rule: LineRule, job: string, options: Partial<Record<string, { line: string }[][]>>): Picks {
+  const stats = jobStats(job, branchesOf(job));
+  const main = stats?.hpMain ? ["Max HP"] : (stats?.main ?? []);
+  const kinds: RegExp[] =
+    rule === "wse"
+      ? [new RegExp(`^${stats?.magic ? "Magic ATT" : "ATT"} \\+\\d+%$`), /^Boss Damage \+\d+%$/, /^Ignore Enemy DEF \+\d+%$/]
+      : [...main.map((stat) => new RegExp(`^${stat} \\+\\d+%$`)), ...(stats?.hpMain ? [] : [/^All Stats \+\d+%$/]), ...(rule === "hat" ? [COOLDOWN] : []), ...(rule === "gloves" ? [/^Critical Damage \+\d+%$/] : [])];
+  const kindOf = (line: string) => kinds.findIndex((k) => k.test(line));
+  const out: Picks = {};
+  for (const rank of PICK_RANKS) {
+    const lines = options[rank];
+    if (!lines) continue;
+    out[rank] = lines.map((line) =>
+      [...new Set(line.map((o) => o.line))]
+        .filter((l) => kindOf(l) >= 0)
+        .sort((a, b) => kindOf(a) - kindOf(b) || valueOf(b) - valueOf(a)),
+    );
+  }
+  return out;
 }
 
 // How an item is starred until its own picks are typed (the owner, v6.2.0): the Pitched items and the Eternal gloves,

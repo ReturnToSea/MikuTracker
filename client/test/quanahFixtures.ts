@@ -12,8 +12,6 @@ export const qItem = (o: Partial<QuanahItemView> = {}): QuanahItemView => ({
   potential: true,
   rule: "hat",
   ring: false,
-  levelBox: false,
-  levelConfirmed: true,
   attBox: false,
   bossBox: false,
   modes: [0, 0, 0, 0, 0, 0, 0],

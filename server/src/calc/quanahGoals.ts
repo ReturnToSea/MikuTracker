@@ -12,11 +12,14 @@ export type ItemGroup = "libae" | "wse" | "pitched" | "dawn" | "mapae" | "eterna
 export type GearStage = 2 | 3 | 4;
 export const GEAR_STAGES = [2, 3, 4] as const;
 
-// A roll's chances at Legendary: at least 2 or 3 lines that count, a double prime.
+// A roll's chances at Legendary: at least 2 or 3 lines that count, a double prime; on gloves (v6.2.2) at least 1 Crit
+// Damage line, and at least 1 Crit Damage line among 2 that count (their double prime: 2 Crit Damage lines).
 export interface RollChances {
   lines2: number;
   lines3: number;
   double: number;
+  crit: number;
+  crit2: number;
 }
 // Star Force from one star to another, the item's own way: what it costs, its taps and its booms.
 export interface StarSpend {
@@ -37,6 +40,7 @@ export interface PlanItem {
   sfMax: number; // its limit in Quanah (0: none)
   rank: Rank | null;
   lines: number; // lines that count now
+  crits: number; // of them, Crit Damage lines (gloves; 0 on anything else)
   double: boolean; // a double prime already
   rolls: RollChances | null; // null: no potential
   doubleText: string; // "double prime", "double prime, ATT", …
@@ -49,7 +53,8 @@ export interface PlanItem {
   ring?: number; // a ring's level
 }
 
-type Potential = "2L" | "3L" | "double";
+// "crit": a Crit Damage line; "crit2": one and another line that counts (the gloves', v6.2.2, the owner)
+type Potential = "2L" | "3L" | "double" | "crit" | "crit2";
 interface Goals {
   stars: Partial<Record<GearStage, number>>;
   potential: Partial<Record<GearStage, Potential>>;
@@ -58,6 +63,10 @@ interface Goals {
 const none: Goals = { stars: {}, potential: {}, flames: {} };
 // Each item's goals by stage. Nothing Eternal or Arcane is enhanced before stage 4 (not worn in Quanah).
 export function goalsOf(key: string): Goals {
+  // the gloves (v6.2.2, the owner): stage 2 a Crit Damage line, stage 3 one and another that counts; the Eternal gloves'
+  // double prime is 2 Crit Damage lines, the Arcane gloves like Libae's in stage 3
+  if (key === "libae-gloves") return { stars: { 2: 21, 3: 22 }, potential: { 2: "crit", 3: "crit2" }, flames: { 2: "libae" } };
+  if (key === "arcane-gloves") return { stars: { 4: 22 }, potential: { 4: "crit2" }, flames: { 4: "arcaneArmor" } };
   if (key === "libae-weapon") return { stars: { 2: 21, 3: 22 }, potential: { 2: "3L" }, flames: { 2: "libaeWeapon" } };
   if (key.startsWith("libae-")) return { stars: { 2: 21, 3: 22 }, potential: { 2: "2L", 3: "3L" }, flames: { 2: "libae" } };
   if (key === "secondary") return { stars: {}, potential: { 2: "3L", 4: "double" }, flames: {} };
@@ -106,7 +115,14 @@ export interface RollCosts {
   flame: number;
   mapaeRoll: number;
 }
-const chanceOf = (r: RollChances, want: Potential) => (want === "2L" ? r.lines2 : want === "3L" ? r.lines3 : r.double);
+const chanceOf = (r: RollChances, want: Potential) => ({ "2L": r.lines2, "3L": r.lines3, double: r.double, crit: r.crit, crit2: r.crit2 })[want];
+// Whether an item's lines now reach a goal.
+const reached = (item: PlanItem, want: Potential): boolean => {
+  const now = item.have ? item.lines : 0;
+  const crits = item.have ? item.crits : 0;
+  return { "2L": now >= 2, "3L": now >= 3, double: item.have && item.double, crit: crits >= 1, crit2: crits >= 1 && now >= 2 }[want];
+};
+const GOAL_TEXT: Record<"crit" | "crit2", string> = { crit: "1 Crit Damage", crit2: "Crit Damage + 1" };
 
 // Every stage's upgrades still to do on one item. A later stage goes on from where an earlier one leaves it. Every
 // Legendary roll is a try for the later goals too (the owner: 3 lines happen on the way to a double prime), so a roll
@@ -131,14 +147,12 @@ export function upgradesOf(item: PlanItem, c: RollCosts, d: Draw): Upgrade[] {
     }
     const want = goals.potential[stage];
     if (want && item.rolls) {
-      const now = item.have ? item.lines : 0;
-      const done = want === "double" ? item.have && item.double : now >= (want === "2L" ? 2 : 3);
-      if (!done) {
+      if (!reached(item, want)) {
         let ups = 0;
         for (; rank < 3; rank++) ups += d.tries(1 / RANK_UP.bright[rank]!);
         const p = chanceOf(item.rolls, want);
         const legendary = (before > 0 ? d.unless(p / before) : 1) * d.tries(1 / p);
-        const goal = want === "double" ? item.doubleText : `${want}${want === "3L" ? item.mixText : ""}`;
+        const goal = want === "double" ? item.doubleText : want === "crit" || want === "crit2" ? GOAL_TEXT[want] : `${want}${want === "3L" ? item.mixText : ""}`;
         out.push({ ...base, kind: "potential", stage, goal, n: ups + legendary, booms: 0, cost: (ups + legendary) * roll, atLegendary: legendary });
         before = p;
       }

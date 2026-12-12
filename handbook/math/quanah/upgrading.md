@@ -68,7 +68,7 @@ Time: section 2 is $(123.4 \times 3 + 60.7 \times 2 + 46.5 \times 2) \div 3600 \
 
 For flames: a Lv. 160 Pitched item's section 3 goal (147.25) is reached 1 time in 123.6, its section 4 goal (170.65) 1 time in 995.1. Section 4 takes $995.1 - 123.6 = 871.5$ flames.
 
-Double primes are rare: 1 roll in about 4,857 for that Libae top's lines, 3,193 for the Mapae at Lv. 140, and 39,571 for a secondary with ATT only.
+Double primes are rare: 1 roll in about 4,857 for that Libae top's lines, 3,193 for the Mapae (Lv. 160; the same as at 140, only the line values differ), and 39,571 for a secondary with ATT only. The gloves' goals are their own: a Crit Damage line (section 2), one and another line that counts (section 3), and two Crit Damage lines for the Eternal gloves' double prime, each with its own chance worked out the same way.
 
 ## Where the figures come from
 

@@ -64,8 +64,8 @@ export const LEAVING_STAR_MAX = 22;
 // The Inspector's Mapae: a permanent badge from Hard or Extreme Black Mage in Quanah, to 22★ (Nexon),
 // upgraded with Mapae Fragments. Its potential has no table of its own in Nexon's (badges have none):
 // a normal accessory's lines at its level (the owner: like other non-weapon gear, by its item level).
-// Its level: the owner's recollection, Lv. 140, unconfirmed until checked in game (a box on the item).
-export const MAPAE = { key: "mapae", name: "Inspector's Mapae", letter: "Ma", level: 140, levelConfirmed: false, starMax: 22, potentialAs: "pendant" } as const;
+// Its level: Lv. 160, checked in game by the owner (v6.2.2; Lv. 140 was assumed until then, typed in a box).
+export const MAPAE = { key: "mapae", name: "Inspector's Mapae", letter: "Ma", level: 160, starMax: 22, potentialAs: "pendant" } as const;
 
 // The rings the Lv. 4 and Lv. 5 parts count (the owner): Restraint and Continuous, by level only.
 export const QUANAH_RINGS = [

@@ -1,10 +1,12 @@
-import type { QuanahItemInput } from "@miku/shared";
-import type { QuanahItemView } from "../api/types";
+import { QUANAH_PICK_RANKS, type QuanahItemInput } from "@miku/shared";
+import type { QuanahItemOptions, QuanahItemView } from "../api/types";
 
 // The Quanah Gear tab's display logic (v6.0.0), as plain functions.
 
-// An item at "22★ 3L": its stars at 22 (or what it can take, if less) and 3 lines that count.
-export const finished = (i: QuanahItemView): boolean => i.saved.have && i.saved.stars >= Math.min(22, i.starMax) && (!i.potential || i.lines.lines >= 3);
+// An item at "22★ 3L": its stars at 22 (or what it can take, if less) and 3 lines that count; gloves (v6.2.2, the owner)
+// at their stage 3 goal: a Crit Damage line (their only prime) and another that counts.
+const lined = (i: QuanahItemView): boolean => (i.rule === "gloves" ? i.lines.prime >= 1 && i.lines.lines >= 2 : i.lines.lines >= 3);
+export const finished = (i: QuanahItemView): boolean => i.saved.have && i.saved.stars >= Math.min(22, i.starMax) && (!i.potential || lined(i));
 
 // Each group's count in its heading: what that group's parts measure.
 export function groupCount(group: string, items: QuanahItemView[]): string {
@@ -44,11 +46,9 @@ export function potentialText(i: QuanahItemView): { rank: string; dots: [boolean
 // A ring's level as shown.
 export const ringText = (level: number | undefined): string => (level ? `Lv. ${level}` : "Not yet");
 
-// The editor's draft of an item: what's saved (the Mapae's level and Libae weapon's attack filled in, so
-// they show in their boxes), and whether it differs from what's saved.
+// The editor's draft of an item: what's saved, and whether it differs from what's saved.
 export function draftOf(i: QuanahItemView): QuanahItemInput {
   const d: QuanahItemInput = structuredClone(i.saved);
-  if (i.levelBox && d.level === undefined) d.level = i.level;
   if (i.ring) d.ring ??= 0;
   if (i.starMax > 0) d.modes = [...i.modes];
   if (i.spares) d.copies ??= 0;
@@ -58,7 +58,8 @@ export function draftOf(i: QuanahItemView): QuanahItemInput {
 const norm = (d: QuanahItemInput) => JSON.stringify(Object.fromEntries(Object.entries({ ...d, flames: Object.fromEntries(Object.entries(d.flames).sort(([a], [b]) => a.localeCompare(b))) }).sort(([a], [b]) => a.localeCompare(b))));
 export const isDirty = (draft: QuanahItemInput, i: QuanahItemView): boolean => norm(draft) !== norm(draftOf(i));
 
-// What a draft sends: only the fields the item has (the server refuses a level on a hat).
+// What a draft sends: only the fields the item has (the server refuses an attack on a hat, and any item's level: the
+// Mapae's was typed until v6.2.2).
 export function toSave(draft: QuanahItemInput, i: QuanahItemView): QuanahItemInput {
   const out: QuanahItemInput = { have: draft.have, stars: i.ring || i.starMax === 0 ? 0 : draft.stars, flames: i.ring ? {} : draft.flames, potential: i.ring ? null : draft.potential };
   // (its ways to tap left as they are: its own picks, or its kind's usual way, not pinned)
@@ -67,7 +68,6 @@ export function toSave(draft: QuanahItemInput, i: QuanahItemView): QuanahItemInp
   if (i.spares) out.copies = draft.copies ?? 0;
   if (i.bossBox) out.bossMax = draft.bossMax ?? 0;
   if (i.ring) out.ring = draft.ring ?? 0;
-  if (i.levelBox && draft.level !== undefined) out.level = draft.level;
   if (i.attBox && draft.att !== undefined) out.att = draft.att;
   return out;
 }
@@ -105,31 +105,13 @@ export function needSum(keys: string[], needs: Record<string, ItemNeed>): { hour
 }
 export const costText = (n: number | null): string => (n === null ? "—" : fmt(n));
 
-// A draft's potential lines fitted to new options (the Mapae's level changed): each line the item can no
-// longer roll becomes the nearest it can (the same kind of line, the closest numbers), or none; the
-// server reads saved lines the same way.
-export function fitPotential(p: QuanahItemInput["potential"], options: Partial<Record<string, { line: string }[][]>> | null): QuanahItemInput["potential"] {
-  const lines = p && options?.[p.rank];
-  if (!p || !lines) return p ?? null;
-  const shape = (l: string) => l.replace(/\d+/g, "#");
-  const nums = (l: string) => (l.match(/\d+/g) ?? []).map(Number);
-  return {
-    rank: p.rank,
-    lines: p.lines.map((l, i) => {
-      const choices = [...new Set((lines[i] ?? []).map((o) => o.line))];
-      if (l === null || choices.includes(l)) return l;
-      const want = nums(l);
-      let best: string | null = null;
-      let gap = Infinity;
-      for (const c of choices) {
-        if (shape(c) !== shape(l)) continue;
-        const d = nums(c).reduce((sum, n, k) => sum + Math.abs(n - want[k]!), 0);
-        if (d < gap) {
-          best = c;
-          gap = d;
-        }
-      }
-      return best;
-    }),
-  };
+// ── v6.2.2: the potential picker offers only Unique and Legendary, and only the lines that matter (the server's picks) ──
+export const PICK_RANKS = QUANAH_PICK_RANKS;
+type PickRank = (typeof PICK_RANKS)[number];
+// The lines one of the 3 can be at a rank, in the picker's order ("" choices: none).
+export const pickChoices = (o: Pick<QuanahItemOptions, "picks">, rank: string, position: number): string[] => o.picks?.[rank as PickRank]?.[position] ?? [];
+// Changing the rank keeps only the lines the new rank offers too.
+export function withPickRank(potential: QuanahItemInput["potential"], rank: PickRank, o: Pick<QuanahItemOptions, "picks">): QuanahItemInput["potential"] {
+  const old = potential?.lines ?? [null, null, null];
+  return { rank, lines: old.map((l, i) => (l !== null && pickChoices(o, rank, i).includes(l) ? l : null)) };
 }

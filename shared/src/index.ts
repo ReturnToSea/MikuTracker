@@ -148,6 +148,8 @@ export type GearInput = z.infer<typeof gearInput>;
 // fits the item (its star limit, the flames and potential lines it can roll, its hammers) is checked
 // by the server. A typed "Other item" also says what it is.
 export const POTENTIAL_RANKS = ["rare", "epic", "unique", "legendary"] as const;
+// The ranks the Quanah Gear tab's potential picker offers (v6.2.2, the owner: Epic and Rare aren't worth typing).
+export const QUANAH_PICK_RANKS = ["unique", "legendary"] as const;
 export const gearDetailsInput = z.strictObject({
   stars: z.number().int().min(0).max(30),
   // flame stat → tier, at most 4 different stats
@@ -603,13 +605,12 @@ export const quanahItemInput = z.strictObject({
   copies: z.number().int().min(0).max(10_000).optional(),
   bossMax: z.number().int().min(0).max(3).optional(),
   ring: z.union([z.literal(0), z.literal(4), z.literal(5)]).optional(), // a ring's level (0: not yet)
-  level: z.number().int().min(1).max(MAX_LEVEL).optional(), // the Inspector's Mapae's item level
+  level: z.number().int().min(1).max(MAX_LEVEL).optional(), // the Inspector's Mapae's item level, typed until v6.2.2 (kept so what was saved reads; the server refuses it now)
   att: z.number().int().min(0).max(2000).optional(), // the Libae weapon's own attack (its attack flames are a share of it)
 });
 export type QuanahItemInput = z.infer<typeof quanahItemInput>;
-// What can be set on a Quanah item: its options with a level or attack being typed (before it's saved).
+// What can be set on a Quanah item: its options with the Libae weapon's attack being typed (before it's saved).
 export const quanahOptionsQuery = z.strictObject({
-  level: z.coerce.number().int().min(1).max(MAX_LEVEL).optional(),
   att: z.coerce.number().int().min(0).max(2000).optional(),
 });
 
