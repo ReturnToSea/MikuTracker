@@ -23,7 +23,8 @@ export interface PlanInput {
   items: Record<string, PlanItem>; // the ones the Gear tab shows, by key
   // levels now; fragments of the levels left to 20 of each, and of the rest of what's wanted; owned (they go to Sol Janus,
   // then Sol Hecate, then the rest: v6.2.2); known: the class has HEXA figures (not a SHINE class)
-  hexa: { janus: number; hecate: number; janusFrags: number; hecateFrags: number; restFrags: number; owned: number; known: boolean };
+  // restDraw (v6.3.0, Erda Link): a simulated player's rest, its SHINE Stones drawn (they can fail); none: always restFrags
+  hexa: { janus: number; hecate: number; janusFrags: number; hecateFrags: number; restFrags: number; owned: number; known: boolean; restDraw?: (rnd: () => number) => number };
   progress: QuanahProgressInput;
   settings: QuanahSettingsInput;
 }
@@ -536,7 +537,8 @@ function work(p: PlanInput, d: Draw, rnd: (() => number) | null, box: BoxPlan, d
   }
   const up4 = upgrading(4);
   // (stage 4's own farming gives HEXA fragments too; and what's on hand that stages 2 and 3 didn't use)
-  const rest = Math.max(0, p.hexa.restFrags - stock.hexa - sure(Object.values(farm4.hours)) * (adv.hexa ?? 0));
+  const restFrags = rnd && p.hexa.restDraw ? p.hexa.restDraw(rnd) : p.hexa.restFrags;
+  const rest = Math.max(0, restFrags - stock.hexa - sure(Object.values(farm4.hours)) * (adv.hexa ?? 0));
   const hexaH = div(rest, s.rates.fragSim.hexa);
   const s4 = {
     key: "s4",

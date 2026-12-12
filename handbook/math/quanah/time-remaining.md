@@ -43,6 +43,13 @@ From 281 to 285 the plan uses the **EXP table** instead: the EXP still needed (l
 - **Sol Janus** (section 2) and **Sol Hecate** (section 3) are goals **by level**: the fragments of the levels left to 20. People level them early, to farm.
 - **The rest of the HEXA** (section 4) is everything the HEXA tab counts, less those two's levels up to the level wanted on the HEXA tab (at most 20). Sol Janus's levels past 20 count only when Count Sol Janus is ticked there.
 - **The fragments you own** go to Sol Janus first, then Sol Hecate, then the rest, like anything else on hand (below).
+- **An Erel Light** has Erda Link instead: the same Janus and Hecate goals (both wanted at 30 in the end), and the rest of the stones wanted on its tab. A SHINE Stone can fail, and from level 11 it can drop a level, so it counts at its **average**: to reach level $L$, with an attempt's cost $c$, success $p$ and drop chance $d$,
+
+$$
+E(L) = \frac{c + d \times E(L-1)}{p}
+$$
+
+(the same for its meso). That gives the public Discord sheet's own figures: about 90 fragments to 10, 1,798 to 16 and 581,576 to 20. Each simulated player draws its tries instead, for the 90%.
 
 ## Only what's on hand
 

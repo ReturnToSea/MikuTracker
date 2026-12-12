@@ -1869,8 +1869,60 @@ try {
   await page.getByRole("group", { name: "Delete the Quanah character?" }).getByRole("button", { name: "Delete" }).click();
   await make.waitFor();
   check("Quanah", "Delete takes it and its gear: the form again", (await make.count()) === 1 && (await api("GET", "/quanah")).json?.character === null);
+  // ---------- event mode: an Erel Light's HEXA tab is its Erda Link (v6.3.0) ----------
+  await api("PUT", "/quanah/character", { name: "QuanahErel", job: "Erel Light", level: 281, arcane: false, dawn: false });
+  await go("/event/quanah/hexa");
+  const elTree = page.getByRole("region", { name: "Erda Link tree" });
+  await elTree.waitFor();
+  const elSum = page.getByRole("region", { name: "Summary" });
+  check("Erda Link", "an Erel Light's HEXA tab is the tree: 80 slots, SHINE Stones 5 and 6 not selectable, nothing spent, everything wanted", (await elTree.getByRole("button").count()) === 80 && (await elTree.getByRole("button", { name: "SHINE Stone 5: not in the game yet" }).isDisabled()) && /Spent\s*nothing yet/.test(await elSum.innerText()) && /0%/.test(await elSum.innerText()), await elSum.innerText());
+  await elTree.getByRole("button", { name: /^Eternal Guardian \(1\): 0 \/ 15/ }).click();
+  const elPanel = page.getByRole("region", { name: "Stone", exact: true });
+  check("Erda Link", "a stone's panel: what it needs (Eternal Guardian: all of three IED stones), locked until leveled", /all of Ignore Defense, Ignore Defense, Ignore Defense/.test(await elPanel.innerText()) && /locked/.test(await elPanel.innerText()), await elPanel.innerText());
+  await elPanel.getByRole("button", { name: "Level now: one more" }).click();
+  await elTree.getByRole("button", { name: /^Eternal Guardian \(1\): 1 \/ 15/ }).waitFor();
+  const lit = async () => (await api("GET", "/quanah/erda-link")).json.nodes.filter((n) => n.now > n.min).map((n) => n.name);
+  check("Erda Link", "leveling it brings in its path, the cheapest: the IED stone it hangs off and the three it needs", JSON.stringify(await lit()) === JSON.stringify(["Ignore Defense", "Ignore Defense", "Ignore Defense", "Ignore Defense", "Eternal Guardian"]), JSON.stringify(await lit()));
+  await elTree.getByRole("button", { name: "Ignore Defense (2): 1 / 1" }).click();
+  await elPanel.getByRole("button", { name: "Level now" }).click();
+  const elAsk = elPanel.getByRole("alertdialog");
+  await elAsk.waitFor();
+  check("Erda Link", "lowering a stone others need asks first, in the panel (naming them)", /Also lowers: Eternal Guardian/.test(await elAsk.innerText()), await elAsk.innerText());
+  await elAsk.getByRole("button", { name: "Lower them too" }).click();
+  await elTree.getByRole("button", { name: /^Eternal Guardian \(1\): 0 \/ 15/ }).waitFor();
+  check("Erda Link", "Lower them too: Eternal Guardian goes back to 0 with it", !(await lit()).includes("Eternal Guardian"), JSON.stringify(await lit()));
+  // the owner's case: Sentinel Rise (2) leveled, then the DEX stone lowered: everything past it goes, the ring too
+  // (from the page: a stone needs every stone linked to it on the core's side, both All Stats for Damage Percentile (3): the owner)
+  await elTree.getByRole("button", { name: /^Sentinel Rise \(2\): 0 \/ 15/ }).click();
+  await elPanel.getByRole("button", { name: "Level now: one more" }).click();
+  await elTree.getByRole("button", { name: /^Sentinel Rise \(2\): 1 \/ 15/ }).waitFor();
+  const meet = await Promise.all(["All Stats (2): 1 / 1", "All Stats (3): 1 / 1", "Damage Percentile (3): 1 / 1"].map((name) => elTree.getByRole("button", { name }).count()));
+  check("Erda Link", "leveling Sentinel Rise (2) brings both All Stats (2) and (3) in for Damage Percentile (3), where its two paths meet", meet.every((c) => c === 1), JSON.stringify(meet));
+  const dexOff = await api("PUT", "/quanah/erda-link/level", { node: 400, field: "now", level: 0, confirm: true });
+  check("Erda Link", "lowering the DEX stone takes down everything that no longer links back to the core, the ring past Sentinel Rise too", dexOff.status === 204 && !(await lit()).some((n) => /^(DEX|STR|All Stats|Sentinel Rise|Damage Percentile|Attack Power)$/.test(n)), JSON.stringify(await lit()));
+  check("Erda Link", "no lines of our own on the tree (the background has the game's)", (await elTree.locator("svg").count()) === 0);
+  await go("/event/quanah/hexa");
+  await elTree.waitFor();
+  await elSum.getByRole("button", { name: "Want as now" }).click();
+  await settle(800);
+  check("Erda Link", "Want as now: nothing left, the hours 0", /Left\s*done/.test(await elSum.innerText()), await elSum.innerText());
+  await elSum.getByRole("button", { name: "Want everything" }).click();
+  await settle(800);
+  await shot("quanah-erda-link");
+  await go("/event/quanah/progress");
+  await page.getByRole("region", { name: "Overall" }).waitFor();
+  await page.getByRole("group", { name: "Sections" }).getByRole("button", { name: /2\. Lv\. 281/ }).click();
+  const elJanus = (await page.getByRole("region", { name: "2. Lv. 281" }).locator(".a-row", { hasText: "Sol Janus" }).first().innerText()).replace(/\s+/g, " ");
+  check("Erda Link", "Progress counts an Erel Light's HEXA now: Sol Janus Lv. 0 / 20 and its 2,916 fragments", /^Sol Janus Lv\. 0 \/ 20 · 0 \/ 2,916 frags/.test(elJanus), elJanus);
+  await page.getByRole("group", { name: "Sections" }).getByRole("button", { name: /4\. Post-endgame/ }).click();
+  const elRest = (await page.getByRole("region", { name: "4. Post-endgame" }).locator(".a-row", { hasText: "HEXA to the wanted levels" }).first().innerText()).replace(/\s+/g, " ");
+  check("Erda Link", "stage 4: the rest of Erda Link wanted, in fragments and hours (not 0 h)", /\/ [\d,]{6,} fragments/.test(elRest) && !/ 0 h$/.test(elRest) && !/✓/.test(elRest), elRest);
+  await api("DELETE", "/quanah/character");
+  await go("/event/quanah/gear");
+  await make.waitFor();
   // (back, made again, for the narrow window's check)
   await page.getByLabel("Name").fill("QuanahLeek");
+  await page.getByLabel("Class").selectOption("Night Lord");
   await make.click();
   await page.getByRole("region", { name: "In Quanah" }).waitFor();
 

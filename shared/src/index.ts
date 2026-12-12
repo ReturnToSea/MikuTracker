@@ -623,6 +623,31 @@ export const quanahStarQuery = z.strictObject({
     .transform((t) => t.split(",").map(Number)),
 });
 
+// v6.3.0: the classes whose 6th job is Erda Link in the app (Erel Light's tree only: Sia Astelle's with v6.5.0).
+export const ERDA_LINK_JOBS: readonly string[] = ["Erel Light"];
+export const hasErdaLink = (job: string): boolean => ERDA_LINK_JOBS.includes(job);
+// v6.3.0: an Erel Light's Erda Link on the Quanah HEXA tab, as saved: each stone's level now and wanted (by its node in the
+// tree; what isn't there: its minimum, and wanted everything to start), and the fragments owned. What fits the tree (a
+// stone's range, what it needs first) is checked by the server.
+const erdaLevels = z.record(z.string().regex(/^\d{1,4}$/), z.number().int().min(0).max(30));
+export const erdaLinkInput = z.strictObject({
+  now: erdaLevels,
+  want: erdaLevels,
+  owned: z.number().int().min(0).max(10_000_000),
+});
+export type ErdaLinkInput = z.infer<typeof erdaLinkInput>;
+// A stone's level changed, now or wanted (`confirm`: lower the stones that need it too, once asked).
+export const erdaLevelChange = z.strictObject({
+  node: z.number().int().min(0).max(9999),
+  field: z.enum(["now", "want"]),
+  level: z.number().int().min(0).max(30),
+  confirm: z.boolean().optional(),
+});
+export type ErdaLevelChange = z.infer<typeof erdaLevelChange>;
+// "Want everything" (SHINE Stones to 16) or "Want as now"; the fragments owned.
+export const erdaWantAll = z.strictObject({ want: z.enum(["everything", "now"]) });
+export const erdaOwned = z.strictObject({ owned: z.number().int().min(0).max(10_000_000) });
+
 // v6.1.0: Quanah's Settings (one set per owner, kept when the character is deleted) and what's typed on its
 // Progress page. Every figure the owner's to set; a rate or cost not known yet is null (its hours show "—").
 // Proving Fields 1-1 / 1-2, levelling and fragment-focused Battlesim, Advanced Fields 3-2 (solo) and 3-3 (a party;

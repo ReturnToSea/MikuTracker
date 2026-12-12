@@ -101,7 +101,11 @@ None of these take a character id: there is one Quanah character per owner.
 | GET | `/quanah/items/:key/star-force?stars=&modes=` | Each star's ways from 15★ and what they take to 22★ on average. |
 | PUT | `/quanah/items/:key` | Saves one item as typed. |
 | GET | `/quanah/hexa` | The Quanah character's HEXA board. |
-| PUT | `/quanah/hexa` | Saves its HEXA input. |
+| PUT | `/quanah/hexa` | Saves its HEXA input (409 for an Erel Light: Erda Link). |
+| GET | `/quanah/erda-link` | An Erel Light's Erda Link: every stone with its levels, what it needs and gives, the totals, the activities' fragment rates (v6.3.0). |
+| PUT | `/quanah/erda-link/level` | A stone's level now or wanted (its path brought in; 409 naming what lowering it would take with it, until `confirm`). |
+| PUT | `/quanah/erda-link/want` | Want everything (SHINE Stones to 16) or as now. |
+| PUT | `/quanah/erda-link/owned` | The fragments owned. |
 | GET | `/quanah/settings` | The planner's settings (farm rates, bosses, costs). |
 | PUT | `/quanah/settings` | Saves them. |
 | GET | `/quanah/bosses` | The planner's bosses and their drops. |

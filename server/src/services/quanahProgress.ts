@@ -12,6 +12,8 @@ import { hexaJob } from "../gameFigures/hexa";
 import { jobStats } from "../gameFigures/jobStats";
 import { potentialOptions } from "../gameFigures/potential";
 import { HttpError } from "../http";
+import { erdaForPlan, erdaLinkTree, erdaState } from "./erdaLink";
+import { hasErdaLink } from "../gameFigures/erdaLink";
 import { type HexaBoard, hexaBoardFor } from "./hexa";
 import { quanahBoard, savedItems, topLines, typedOnGear } from "./quanah";
 import { overlay, parseSaved, readJson } from "./saved";
@@ -75,10 +77,14 @@ async function quanahHexaInput(ownerId: string): Promise<HexaInput> {
 const quanahHexaFor = (c: { job: string; level: number }, input: HexaInput): HexaBoard => hexaBoardFor({ job: c.job, level: c.level }, { ...input, perDay: 1, erdaRequest: false, dungeon: "none" }, STAT_VALUE_DEFAULTS);
 export async function quanahHexaBoard(ownerId: string): Promise<HexaBoard> {
   const c = await character(ownerId);
+  // (an Erel Light's row holds its Erda Link: v6.3.0, GET /api/quanah/erda-link)
+  if (hasErdaLink(c.job)) throw new HttpError(400, `${c.job} has Erda Link, not the HEXA Matrix`);
   return quanahHexaFor(c, await quanahHexaInput(ownerId));
 }
 export async function saveQuanahHexa(ownerId: string, input: HexaInput) {
-  await character(ownerId);
+  const c = await character(ownerId);
+  // (an Erel Light's HEXA tab is its Erda Link, saved in the same row: v6.3.0)
+  if (hasErdaLink(c.job)) throw new HttpError(400, `${c.job} has Erda Link, not the HEXA Matrix`);
   const data = JSON.stringify(input);
   await db().quanahHexa.upsert({ where: { ownerId }, create: { ownerId, data }, update: { data } });
 }
@@ -250,11 +256,33 @@ async function shownDefs(ownerId: string, job: string, show: { arcane: boolean; 
   return quanahCatalog(job, show, await savedItems(ownerId)).flatMap((s) => s.groups.flatMap((g) => g.items.map((d) => ({ ...d, group: GROUP_OF[g.key] ?? null }))));
 }
 
-export async function quanahProgressBoard(ownerId: string): Promise<QuanahProgressBoard> {
-  const c = await character(ownerId);
-  const [board, settings, progress, hexaTyped, defs] = await Promise.all([quanahBoard(ownerId), quanahSettings(ownerId), progressInput(ownerId), quanahHexaInput(ownerId), shownDefs(ownerId, c.job, c)]);
+// What Progress needs from the HEXA tab (anyone but an Erel Light): Sol Janus's and Sol Hecate's levels and fragments to
+// 20, the rest of what's wanted, the owned; from nothing too.
+function hexaPlan(c: { job: string; level: number }, hexaTyped: HexaInput): (fresh: boolean) => PlanInput["hexa"] {
   // (worked out as if no fragments were owned: the plan gives those to Sol Janus, then Sol Hecate, then the rest: v6.2.2)
   const hexa = quanahHexaFor(c, { ...hexaTyped, owned: 0 });
+  const job = hexaJob(c.job);
+  const janusT = job?.nodes.find((n) => n.key === "janus")?.costs;
+  const hecateT = job?.nodes.find((n) => n.key === "hecate")?.costs;
+  const cur = hexa.input.current;
+  // Sol Janus and Sol Hecate to 20: the fragments of the levels left (the owner: by level)
+  const frags = (t: typeof janusT, from: number, to: number) => (t ? levelCost(t, Math.min(from, to), to).frags : 0);
+  // the rest of what's wanted: everything the HEXA tab counts (Sol Janus only when ticked there) but those two's
+  // levels up to 20 (only the ones wanted: the rest of them isn't in it), from the levels now or from nothing
+  const want = (k: "janus" | "hecate") => Math.min(20, Math.max(cur[k], hexa.input.desired[k]));
+  const restFrom = (all: number, janus: number, hecate: number) => Math.max(0, all - (hexa.input.janus ? frags(janusT, janus, want("janus")) : 0) - frags(hecateT, hecate, want("hecate")));
+  const restLeft = restFrom(hexa.fragments.needed, cur.janus, cur.hecate);
+  const restAll = restFrom(hexa.invested.frags + hexa.fragments.needed, 0, 0);
+  return (fresh) =>
+    fresh
+      ? { janus: 0, hecate: 0, janusFrags: frags(janusT, 0, 20), hecateFrags: frags(hecateT, 0, 20), restFrags: restAll, owned: 0, known: job !== null }
+      : { janus: cur.janus, hecate: cur.hecate, janusFrags: frags(janusT, cur.janus, 20), hecateFrags: frags(hecateT, cur.hecate, 20), restFrags: restLeft, owned: hexaTyped.owned, known: job !== null };
+}
+
+export async function quanahProgressBoard(ownerId: string): Promise<QuanahProgressBoard> {
+  const c = await character(ownerId);
+  const erdaClass = hasErdaLink(c.job);
+  const [board, settings, progress, defs, erdaSaved, hexaTyped] = await Promise.all([quanahBoard(ownerId), quanahSettings(ownerId), progressInput(ownerId), shownDefs(ownerId, c.job, c), erdaClass ? erdaState(ownerId, c.level) : null, erdaClass ? null : quanahHexaInput(ownerId)]);
   const views = new Map(board.sections.flatMap((s) => s.groups.flatMap((g) => g.items)).map((i) => [i.key, i]));
   // (each run worked out once for the items alike: the simulated players all draw from it)
   const runsKept = new Map<string, StarRun>();
@@ -290,24 +318,14 @@ export async function quanahProgressBoard(ownerId: string): Promise<QuanahProgre
       ring: def.ring ? (sv?.ring ?? 0) : undefined,
     };
   };
-  const job = hexaJob(c.job);
-  const janusT = job?.nodes.find((n) => n.key === "janus")?.costs;
-  const hecateT = job?.nodes.find((n) => n.key === "hecate")?.costs;
-  const cur = hexa.input.current;
-  // Sol Janus and Sol Hecate to 20: the fragments of the levels left (the owner: by level)
-  const frags = (t: typeof janusT, from: number, to: number) => (t ? levelCost(t, Math.min(from, to), to).frags : 0);
-  // the rest of what's wanted: everything the HEXA tab counts (Sol Janus only when ticked there) but those two's
-  // levels up to 20 (only the ones wanted: the rest of them isn't in it), from the levels now or from nothing
-  const want = (k: "janus" | "hecate") => Math.min(20, Math.max(cur[k], hexa.input.desired[k]));
-  const restFrom = (all: number, janus: number, hecate: number) => Math.max(0, all - (hexa.input.janus ? frags(janusT, janus, want("janus")) : 0) - frags(hecateT, hecate, want("hecate")));
-  const restLeft = restFrom(hexa.fragments.needed, cur.janus, cur.hecate);
-  const restAll = restFrom(hexa.invested.frags + hexa.fragments.needed, 0, 0);
+  // the HEXA input: an Erel Light's Erda Link (v6.3.0: Janus and Hecate by level, the rest of what's wanted, SHINE Stones drawn
+  // for each simulated player), anyone else's HEXA tab
+  const erda = erdaSaved ? erdaForPlan(erdaLinkTree(), erdaSaved) : null;
+  const hexaOf = erda ? (fresh: boolean): PlanInput["hexa"] => (fresh ? { janus: 0, hecate: 0, janusFrags: erda.janusAll, hecateFrags: erda.hecateAll, restFrags: erda.restAll, owned: 0, known: true } : { janus: erda.janus, hecate: erda.hecate, janusFrags: erda.janusFrags, hecateFrags: erda.hecateFrags, restFrags: erda.restFrags, owned: erda.owned, known: true, restDraw: erda.restDraw }) : hexaPlan(c, hexaTyped!);
   const input = (fresh: boolean): PlanInput => ({
     level: fresh ? 260 : c.level,
     items: Object.fromEntries(defs.map((d) => [d.key, item(d, fresh)])),
-    hexa: fresh
-      ? { janus: 0, hecate: 0, janusFrags: frags(janusT, 0, 20), hecateFrags: frags(hecateT, 0, 20), restFrags: restAll, owned: 0, known: job !== null }
-      : { janus: cur.janus, hecate: cur.hecate, janusFrags: frags(janusT, cur.janus, 20), hecateFrags: frags(hecateT, cur.hecate, 20), restFrags: restLeft, owned: hexaTyped.owned, known: job !== null },
+    hexa: hexaOf(fresh),
     // (from the start: nothing on hand, done or used)
     progress: fresh ? { ...QUANAH_PROGRESS_DEFAULTS, skillHours: progress.skillHours, field: progress.field } : progress,
     settings,

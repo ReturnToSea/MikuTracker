@@ -2,15 +2,19 @@
 
 What's planned for MikuTracker, in order. Every version is discussed in detail and mocked up before it's built, so the plans below can still change, and none of them has a date. What's already done is in the [Changelog](changelog.md).
 
-**Now: v6.2.2**: Quanah's short potential picker, the gloves' Crit Damage, the Mapae at Lv. 160, on hand / needed on Progress, and Normal Malefic Star first for the Pitched items.
+**Now: v6.3.0**: an Erel Light's Erda Link on the Quanah HEXA tab, the tree as in game, with Progress counting its HEXA.
 
 ---
 
 ## Next
 
-### v6.3.0: Erel Light's HEXA tab in Quanah
+### v6.4.0: the Erda Link recommended order
 
-The SHINE classes (Erel Light and Sia Astelle) have **Erda Link** instead of the HEXA Matrix: a tree of stones (Origin, Ascent, the Ultimates, split stones of 15 levels, dozens of one-level stat stones and the SHINE Stones that can fail). The app has no figures for it yet, so a Quanah Erel Light's HEXA tab says so and Progress counts its HEXA as 0 hours, which makes the total too small. This version gives Erel Light its own HEXA tab in event mode, built from the Erda Link tree and its recommended order, and feeds the real fragment counts into Progress. What the tab looks like, and which stones count, are still to be decided.
+What to level next on an Erel Light's Erda Link and what it adds, with a Full order view, from the community guide the public Discord keeps (its assumptions and final damage per step). Nothing about how it looks is decided yet.
+
+### v6.5.0: Erda Link on the normal HEXA page
+
+Roster Erel Light characters get the Erda Link tab and the order too (Sia Astelle to check then).
 
 ## v7.0.0: This site goes live
 

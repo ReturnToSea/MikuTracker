@@ -1,9 +1,10 @@
-import { hexaInput, quanahCharacterInput, quanahItemInput, quanahLogInput, quanahOptionsQuery, quanahProgressInput, quanahSettingsInput, quanahStarQuery } from "@miku/shared";
+import { erdaLevelChange, erdaOwned, erdaWantAll, hexaInput, quanahCharacterInput, quanahItemInput, quanahLogInput, quanahOptionsQuery, quanahProgressInput, quanahSettingsInput, quanahStarQuery } from "@miku/shared";
 import { Router } from "express";
 import { z } from "zod";
 import { quanahBosses } from "../gameFigures/quanah";
 import { currentOwner } from "../owner";
 import { deleteQuanahCharacter, quanahBoard, quanahItemOptions, saveQuanahCharacter, saveQuanahItem } from "../services/quanah";
+import { changeErdaLevel, erdaWantAll as wantAll, quanahErdaBoard, saveErdaOwned } from "../services/erdaLink";
 import { addQuanahLog, deleteQuanahLog, quanahRates, saveQuanahLog } from "../services/quanahLogs";
 import { quanahFlameGoals, quanahHexaBoard, quanahProgressBoard, quanahSettings, quanahStarForce, saveQuanahHexa, saveQuanahProgress, saveQuanahSettings } from "../services/quanahProgress";
 
@@ -45,6 +46,22 @@ quanahRouter.get("/hexa", async (_req, res) => {
 });
 quanahRouter.put("/hexa", async (req, res) => {
   await saveQuanahHexa(currentOwner(res), hexaInput.parse(req.body));
+  res.status(204).end();
+});
+// v6.3.0: an Erel Light's HEXA tab, its Erda Link: the board, a stone's level, "Want everything / as now", the owned.
+quanahRouter.get("/erda-link", async (_req, res) => {
+  res.json(await quanahErdaBoard(currentOwner(res)));
+});
+quanahRouter.put("/erda-link/level", async (req, res) => {
+  await changeErdaLevel(currentOwner(res), erdaLevelChange.parse(req.body));
+  res.status(204).end();
+});
+quanahRouter.put("/erda-link/want", async (req, res) => {
+  await wantAll(currentOwner(res), erdaWantAll.parse(req.body).want);
+  res.status(204).end();
+});
+quanahRouter.put("/erda-link/owned", async (req, res) => {
+  await saveErdaOwned(currentOwner(res), erdaOwned.parse(req.body).owned);
   res.status(204).end();
 });
 quanahRouter.get("/settings", async (_req, res) => {

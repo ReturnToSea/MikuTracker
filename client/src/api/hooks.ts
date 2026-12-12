@@ -1,11 +1,11 @@
-import { type AddCharacterInput, type BossPlanInput, type PitchedClearInput, type PitchedDropInput, type PitchedItemInput, type QuanahCharacterInput, type QuanahItemInput, type QuanahLogInput, type QuanahProgressInput, type QuanahSettingsInput, countedValues, type CustomTaskInput, type FamiliarInput, type StatsInput, type GearDetailsInput, type GearInput, type HexaInput, type SettingsInput, type StatsTryInput, type StatValuesTyped, type SymbolInput } from "@miku/shared";
+import { type AddCharacterInput, type BossPlanInput, type ErdaLevelChange, type PitchedClearInput, type PitchedDropInput, type PitchedItemInput, type QuanahCharacterInput, type QuanahItemInput, type QuanahLogInput, type QuanahProgressInput, type QuanahSettingsInput, countedValues, type CustomTaskInput, type FamiliarInput, type StatsInput, type GearDetailsInput, type GearInput, type HexaInput, type SettingsInput, type StatsTryInput, type StatValuesTyped, type SymbolInput } from "@miku/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { withTick } from "../lib/bosses";
 import { customNumber, withTaskDone } from "../lib/checklist";
 import { detailsAfter, withGear } from "../lib/gear";
-import { api } from "./client";
-import type { PitchedGrid, PitchedLogView, BossBoard, CharacterList, ChecklistBoard, DetailOptions, FamiliarBoard, StatsBoard, FlameGraph, FlamesBoard, GearBoard, HexaBoard, HexaTabs, PotentialBoard, PotentialGraph, StarForceBoard, UpgradesBoard, StarForceDetail, SymbolsBoard, CharacterView, ExpTableView, ProgressView, RefreshStatus, SearchResult, SettingsView, ThemeArt, QuanahBoard, QuanahBossView, QuanahItemOptions, QuanahProgressBoard, QuanahRatesBoard, QuanahStarForce, FlameGoalView } from "./types";
+import { ApiError, api } from "./client";
+import type { PitchedGrid, PitchedLogView, BossBoard, CharacterList, ChecklistBoard, DetailOptions, FamiliarBoard, StatsBoard, FlameGraph, FlamesBoard, GearBoard, HexaBoard, HexaTabs, PotentialBoard, PotentialGraph, StarForceBoard, UpgradesBoard, StarForceDetail, SymbolsBoard, CharacterView, ExpTableView, ProgressView, RefreshStatus, SearchResult, SettingsView, ThemeArt, QuanahBoard, QuanahBossView, QuanahItemOptions, QuanahProgressBoard, QuanahRatesBoard, QuanahStarForce, FlameGoalView, ErdaBoard } from "./types";
 
 export const keys = {
   settings: ["settings"],
@@ -36,6 +36,7 @@ export const keys = {
   quanah: ["quanah"],
   quanahOptions: (key: string, query: string) => ["quanah", "options", key, query],
   quanahHexa: ["quanah", "hexa"],
+  quanahErda: ["quanah", "erda-link"],
   quanahSettings: ["quanah", "settings"],
   quanahProgress: ["quanah", "progress"],
   quanahBosses: ["quanah-bosses"],
@@ -431,6 +432,21 @@ export const useSaveQuanahItem = () => useQuanahChange(({ key, item }: { key: st
 // page is worked out from the Gear tab, the HEXA tab and Settings). ──
 export const useQuanahHexa = (on: boolean) => useQuery({ queryKey: keys.quanahHexa, queryFn: () => api<HexaBoard>("/quanah/hexa"), enabled: on, refetchOnWindowFocus: false });
 export const useSaveQuanahHexa = () => useSaveBoard<HexaInput, HexaBoard>(0, () => keys.quanahHexa, "quanah-hexa", () => [keys.quanahProgress], () => "/quanah/hexa");
+// v6.3.0: an Erel Light's Erda Link (its HEXA tab). A change loads every Quanah board again (Progress follows it); a level
+// lowering stones others need comes back 409 with their names, to ask before sending it again with `confirm`.
+export const useQuanahErda = (on: boolean) => useQuery({ queryKey: keys.quanahErda, queryFn: () => api<ErdaBoard>("/quanah/erda-link"), enabled: on, refetchOnWindowFocus: false });
+// (a 409 goes to `onAsk` for every call, even one made while another was waiting: the review)
+export function useErdaLevel(onAsk: (change: ErdaLevelChange, message: string) => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: { id: "quanah" },
+    mutationFn: (change: ErdaLevelChange) => api<void>("/quanah/erda-link/level", { method: "PUT", body: change }),
+    onError: (e, change) => e instanceof ApiError && e.status === 409 && onAsk(change, e.message),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.quanah }),
+  });
+}
+export const useErdaWant = () => useQuanahChange((want: "everything" | "now") => api<void>("/quanah/erda-link/want", { method: "PUT", body: { want } }));
+export const useErdaOwned = () => useQuanahChange((owned: number) => api<void>("/quanah/erda-link/owned", { method: "PUT", body: { owned } }));
 export const useQuanahSettings = () => useQuery({ queryKey: keys.quanahSettings, queryFn: () => api<QuanahSettingsInput>("/quanah/settings") });
 // (worked out from simulated players: not again each time the window comes back, v6.1.1)
 export const useQuanahProgress = (on: boolean) => useQuery({ queryKey: keys.quanahProgress, queryFn: () => api<QuanahProgressBoard>("/quanah/progress"), enabled: on, refetchOnWindowFocus: false });

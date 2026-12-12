@@ -1213,3 +1213,46 @@ select { font: inherit; color: var(--text); padding: 4px 6px; border: var(--bord
   .r-nav h3 { width: 100%; }
 }
 .table-scroll { overflow-x: auto; }
+
+/* ── v6.3.0: an Erel Light's Erda Link (the Quanah HEXA tab), the tree as in game: layout A ── */
+.el-a { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.el-a2 { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; margin-top: 16px; }
+.el-wrap { padding: 12px; overflow-x: auto; }
+.el-tree { position: relative; margin: 0 auto; }
+.el-bg { position: absolute; left: 0; top: 0; border-radius: var(--radius); background-color: var(--surface-2-solid, var(--surface-2)); background-repeat: no-repeat; }
+.el-node { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid var(--border); background: var(--surface-solid, var(--surface)); display: grid; place-items: center; padding: 0; cursor: pointer; opacity: 0.5; }
+.el-node img { width: 70%; height: 70%; image-rendering: pixelated; }
+.el-node.lit { opacity: 1; }
+.el-node.want { box-shadow: 0 0 0 1px var(--warning); }
+.el-node.sel { outline: 2px solid var(--text); outline-offset: 3px; }
+.el-node.origin { border-width: 1.5px; }
+.el-node.origin img { width: 96%; height: 96%; }
+.el-node.shine { border: 0; background: none; }
+.el-node.shine img { width: 100%; height: 100%; }
+.el-node:disabled { opacity: 0.25; cursor: not-allowed; }
+.el-letter { font-size: 11px; font-weight: 700; color: var(--text); }
+.el-letter.big { font-size: 15px; width: 40px; text-align: center; }
+.el-shn { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 700; color: var(--text); }
+.el-lv { position: absolute; bottom: -15px; left: 50%; transform: translateX(-50%); font-size: 10px; line-height: 1; padding: 1px 4px; border-radius: 6px; background: var(--surface-solid, var(--surface)); color: var(--text); white-space: nowrap; }
+.el-shrow { position: absolute; left: 0; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.el-panel { padding: 14px 16px; position: sticky; top: 16px; }
+.el-ph { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.el-ph img { width: 40px; height: 40px; image-rendering: pixelated; }
+.el-rows { display: grid; gap: 6px; margin-bottom: 8px; }
+.el-rows > div { display: flex; align-items: center; gap: 8px; }
+.el-panel .lbl { display: inline-block; min-width: 74px; color: var(--text-muted); font-size: 12px; }
+.el-num { display: inline-flex; gap: 4px; align-items: center; }
+.el-num > button { width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2-solid, var(--surface-2)); color: var(--text); cursor: pointer; }
+.el-num > button:disabled { opacity: 0.4; cursor: default; }
+.el-ask { border: 1px solid var(--warning); border-radius: var(--radius); padding: 8px 10px; margin: 6px 0 10px; }
+.el-list { padding: 12px 14px; }
+.el-list h3 { margin: 10px 0 4px; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.el-row { display: grid; grid-template-columns: 22px 1fr auto auto; gap: 8px; align-items: center; width: 100%; text-align: left; font: inherit; font-size: 13px; color: var(--text); background: none; border: 0; border-radius: 6px; padding: 3px 6px; cursor: pointer; }
+.el-row:hover, .el-row.sel { background: var(--accent-soft); }
+.el-row img { width: 20px; height: 20px; image-rendering: pixelated; }
+.el-row:disabled { opacity: 0.4; cursor: default; }
+.el-pair { padding: 2px 6px; }
+.el-sum { padding: 14px 16px; }
+.el-sumrow { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; margin-bottom: 8px; }
+.el-calc { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin-top: 10px; }
+@media (max-width: 1100px) { .el-a, .el-a2 { grid-template-columns: minmax(0, 1fr); } .el-panel { position: static; } }

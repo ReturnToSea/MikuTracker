@@ -29,4 +29,5 @@ export type { PitchedWeek, WeekClear } from "../../../server/src/calc/pitched";
 export type { QuanahBoard, QuanahCharacterView, QuanahItemOptions, QuanahItemView } from "../../../server/src/services/quanah";
 export type { QuanahLogView, QuanahRatesBoard } from "../../../server/src/services/quanahLogs";
 export type { FlameGoalView, Hours, QuanahProgressBoard, QuanahStarForce } from "../../../server/src/services/quanahProgress";
+export type { ErdaBoard, ErdaNodeView } from "../../../server/src/services/erdaLink";
 export type { QuanahBossView } from "../../../server/src/gameFigures/quanah";

@@ -2,7 +2,7 @@
 
 Every number the app takes from the game lives in one folder, `server/src/gameFigures/`. Each figure is written down next to its source and the patch or date it was read, so after a GMS patch it's clear what to re-check. The calculations in `server/src/calc/` only read these files; they never hold game numbers of their own.
 
-Most files are typed in by hand from patch notes and the MapleStory Wiki. The big lists (gear, potential, HEXA, familiars, Stats, boss clears, emblems) are JSON files written by scripts in `scripts/`, run by hand. The app and its tests only ever read those JSON files: no script is part of the app, and the app never fetches game data by itself.
+Most files are typed in by hand from patch notes and the MapleStory Wiki. The big lists (gear, potential, HEXA, Erda Link, familiars, Stats, boss clears, emblems) are JSON files written by scripts in `scripts/`, run by hand. The app and its tests only ever read those JSON files: no script is part of the app, and the app never fetches game data by itself.
 
 The [Math](../math/index.md) tab explains where each calculator's figures come from and how they were checked. This page is about where they sit in the code and how they're kept up to date.
 
@@ -21,6 +21,7 @@ The [Math](../math/index.md) tab explains where each calculator's figures come f
 | `flames.ts`, `jobStats.ts` | Flame values and tiers; what each job's flames are scored on | Wiki stat tables, Nexon Korea's flame page | By hand |
 | `potential.ts` + `potential-lines.json`, `cubes.ts` | Potential lines and chances per cube, item and rank; cube prices and rank-ups | Nexon Korea's official tables; the wiki and a community sheet | `potential-fetch.mjs`, then `potential-data.mjs` |
 | `hexa.ts` + `hexa-jobs.json` (+ `hexa-scouter-orders.json`) | HEXA nodes and costs; each job's damage per core level and node names | Nexon, the wiki, mapledoro's copy of MapleScouter's figures | `node scripts/hexa-data.mjs` |
+| `erdaLink.ts` + `erda-link.json` | Erel Light's Erda Link: every stone, the tree's nodes and what each needs first, the cost tables, the SHINE Stones' chances | masonym.dev's datamine of the game's data (checked against the public Discord's Erel sheet) | `node scripts/erda-link-data.mjs` |
 | `familiars.ts` + `familiar-badges.json` | Familiar lines by rank; the badges | The wiki's familiar pages | `node scripts/familiar-data.mjs` |
 | `stats.ts` + `stats-jobs.json` | MapleScouter's damage formula constants and each job's figures | mapledoro's copies of MapleScouter's and the game's figures | `node scripts/stats-data.mjs` |
 | `measured-classes.json` | The classes' own figures measured from MapleScouter's answers | Saved captures of MapleScouter's pages | `npx tsx scripts/class-data.mjs` |
@@ -48,6 +49,7 @@ The routine is the same every time:
 | Gear list | `node scripts/gear-data.mjs`, then `node scripts/gear-icons.mjs` |
 | Potential | `node scripts/potential-fetch.mjs`, then `node scripts/potential-data.mjs` |
 | HEXA | `node scripts/hexa-data.mjs` |
+| Erda Link | `node scripts/erda-link-data.mjs` |
 | Familiar badges | `node scripts/familiar-data.mjs` |
 | Stats | `node scripts/stats-data.mjs`, then `npx tsx scripts/class-data.mjs …`, then `npx tsx scripts/curve-data.mjs …` |
 | Boss clears | `npx tsx scripts/boss-clear-data.mjs --patch v.<n> …`, after the curves |
@@ -73,6 +75,7 @@ Item icons, boss banners, theme pictures and MapleScouter's pictures are other p
 | `boss-art/` | The bosses' banners (`<boss id>.png`) | Put there by hand, from masonym.dev's repo |
 | `item-icons/` | Gear icons and the Quanah class emblems (`<item id>.png`) | `gear-icons.mjs`, `emblem-data.mjs` |
 | `item-icons/hexa/` | HEXA skill, Sol Erda and fragment pictures | `hexa-icons.mjs` |
+| `item-icons/erda/` | Erda Link stones, its background, the SHINE runestones | `erda-link-icons.mjs` |
 | `item-icons/familiars/` | Familiar badges | `familiar-data.mjs` |
 | `item-icons/stats/` | Buff, guild skill, link and ring pictures | `stats-icons.mjs`, then `maplescouter-icons.mjs` |
 | `item-icons/bosses/` | Boss clear pictures | `maplescouter-icons.mjs` |
